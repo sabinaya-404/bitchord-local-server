@@ -1530,5 +1530,53 @@ class TestNormalizeFunction(unittest.TestCase):
         self.assertEqual(normalize("MASS"), "mass")
 
 
+class TestMimeTypeMappings(unittest.TestCase):
+    """Test that get_content_type returns correct MIME types for all supported audio formats."""
+
+    def test_get_content_type_mappings(self):
+        """Test MIME type mappings for all supported audio extensions."""
+        from src.server import get_content_type
+        from pathlib import Path
+
+        # Test all supported extensions from scanner.AUDIO_EXTENSIONS
+        test_cases = [
+            (".mp3", "audio/mpeg"),
+            (".flac", "audio/flac"),
+            (".m4a", "audio/mp4"),
+            (".aac", "audio/aac"),
+            (".ogg", "audio/ogg"),
+            (".opus", "audio/ogg"),
+            (".wav", "audio/wav"),
+            (".wma", "audio/x-ms-wma"),
+            (".aiff", "audio/aiff"),
+            (".aif", "audio/aiff"),
+        ]
+
+        for ext, expected_mime in test_cases:
+            with self.subTest(extension=ext):
+                path = Path(f"test{ext}")
+                self.assertEqual(get_content_type(path), expected_mime)
+
+    def test_get_content_type_case_insensitive(self):
+        """Test that get_content_type handles uppercase extensions."""
+        from src.server import get_content_type
+        from pathlib import Path
+
+        self.assertEqual(get_content_type(Path("test.MP3")), "audio/mpeg")
+        self.assertEqual(get_content_type(Path("test.FLAC")), "audio/flac")
+        self.assertEqual(get_content_type(Path("test.WMA")), "audio/x-ms-wma")
+        self.assertEqual(get_content_type(Path("test.AIFF")), "audio/aiff")
+        self.assertEqual(get_content_type(Path("test.AIF")), "audio/aiff")
+
+    def test_get_content_type_unknown_extension(self):
+        """Test that unknown extensions return application/octet-stream."""
+        from src.server import get_content_type
+        from pathlib import Path
+
+        self.assertEqual(get_content_type(Path("test.xyz")), "application/octet-stream")
+        self.assertEqual(get_content_type(Path("test")), "application/octet-stream")
+        self.assertEqual(get_content_type(Path("test.")), "application/octet-stream")
+
+
 if __name__ == '__main__':
     unittest.main()

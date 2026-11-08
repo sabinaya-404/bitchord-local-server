@@ -71,6 +71,9 @@ def get_content_type(path):
         ".ogg": "audio/ogg",
         ".opus": "audio/ogg",
         ".wav": "audio/wav",
+        ".wma": "audio/x-ms-wma",
+        ".aiff": "audio/aiff",
+        ".aif": "audio/aiff",
     }.get(path.suffix.lower(), "application/octet-stream")
 
 
