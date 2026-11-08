@@ -62,15 +62,6 @@ def refresh_tracks():
     return True, "OK", len(new_tracks)
 
 
-def get_track_by_id(track_id):
-    """Find a track by its ID, or return None if not found."""
-    return next((track for track in TRACKS if track["id"] == track_id), None)
-
-
-# Maximum number of search results to return
-MAX_SEARCH_RESULTS = 50
-
-
 def get_content_type(path):
     return {
         ".mp3": "audio/mpeg",
@@ -171,9 +162,6 @@ class Handler(BaseHTTPRequestHandler):
                     search_tokens = normalize(f"{track.get('title', '')} {track.get('artist', '')} {track.get('album', '')}")
                 if all(word in search_tokens.split() for word in query_words):
                     tracks.append(track)
-
-            # Limit search results to prevent excessively large responses
-            limited_tracks = tracks[:MAX_SEARCH_RESULTS]
 
             # Include artworkURL only when base_url is HTTPS (required by BitChord add-on contract)
             base_url_https = SETTINGS["base_url"].startswith("https://")

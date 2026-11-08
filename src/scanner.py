@@ -58,9 +58,6 @@ def normalize(text):
 
     return " ".join(text.split())
 
-# Length of track ID in characters (first N chars of SHA256 hash)
-TRACK_ID_LENGTH = 16
-
 
 AUDIO_EXTENSIONS = {
     ".mp3",
