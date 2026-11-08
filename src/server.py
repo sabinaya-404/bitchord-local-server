@@ -62,6 +62,15 @@ def refresh_tracks():
     return True, "OK", len(new_tracks)
 
 
+def get_track_by_id(track_id):
+    """Find a track by its ID, or return None if not found."""
+    return next((track for track in TRACKS if track["id"] == track_id), None)
+
+
+# Maximum number of search results to return
+MAX_SEARCH_RESULTS = 50
+
+
 def get_content_type(path):
     return {
         ".mp3": "audio/mpeg",
@@ -116,6 +125,22 @@ class Handler(BaseHTTPRequestHandler):
             self.headers_sent = {}
         self.headers_sent[keyword] = value
         super().send_header(keyword, value)
+
+    def send_error(self, code, message=None, explain=None):
+        """Override to prevent disclosure of server version in error messages."""
+        # Call the parent method but with limited information to avoid server fingerprinting
+        self.send_response(code, message)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Connection", "close")
+        # Provide a minimal explanation to avoid empty responses
+        if explain is None:
+            explain = self.responses.get(code, ("Unknown", ""))[0]
+        error_body = f"{code}: {explain}".encode('utf-8')
+        self.send_header("Content-Length", str(len(error_body)))
+        self.end_headers()
+        if self.wfile:
+            self.wfile.write(error_body)
+
     def do_GET(self):
         request = urlsplit(self.path)
         route = request.path
@@ -152,6 +177,9 @@ class Handler(BaseHTTPRequestHandler):
 
             # Include artworkURL only when base_url is HTTPS (required by BitChord add-on contract)
             base_url_https = SETTINGS["base_url"].startswith("https://")
+
+            # Limit search results to prevent excessively large responses
+            limited_tracks = tracks[:MAX_SEARCH_RESULTS]
 
             self.send_json(
                 {

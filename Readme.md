@@ -18,11 +18,15 @@ Each user runs their own server, configures their own music folders, and connect
 
 ## Requirements
 
-- Python 3.15 was used during development.
+- Python 3.15 was used during development (verified compatible).
 - Git
 - A music library containing supported audio files
 - BitChord for integration testing
 - Tailscale for private remote access, if desired
+
+## Dependencies
+
+- TinyTag 2.3.2 (latest, verified compatible with Python 3.15)
 
 ## Setup
 

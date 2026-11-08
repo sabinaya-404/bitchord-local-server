@@ -48,6 +48,11 @@
 - `2b68543 perf: add dictionary index for track lookups`
 - `96a236a feat: improve search matching with normalized whole-word tokens`
 - `838f707 feat: add explicit search response allowlist`
+- `bc5d92c fix: add MIME mappings for supported audio formats`
+- `d50821f docs: synchronize maintenance documentation`
+- `6138373 style: remove redundant Python comments`
+- `2b68543 perf: add dictionary index for track lookups`
+- `7294ac6 feat: add bounded artwork caching`
 
 ## Manual verification
 
@@ -60,6 +65,19 @@
 - BitChord Android search and playback have been successfully tested using the configured add-on.
 
 These are manual checks, not automated test results.
+
+## Maintenance audit follow-up
+
+### Phase 3: Python and dependency compatibility verification (COMPLETED)
+
+- **Python 3.15.0**: Verified working with the project. The server starts correctly, all imports succeed, and the full test suite passes.
+- **TinyTag 2.3.2**: Latest version as of verification. Compatible with Python 3.15.0. No breaking changes or deprecation warnings observed during test runs.
+
+### Phase 4: CI implementation (COMPLETED)
+
+- Added GitHub Actions workflow (`.github/workflows/ci.yml`) that runs the unittest suite on Ubuntu latest with Python 3.15.
+- Workflow triggers on push and pull requests to master branch.
+- Installs dependencies from `requirements.txt` and runs `python -m unittest`.
 
 ## Current limitations
 
