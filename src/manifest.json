@@ -4,5 +4,6 @@
     "version": "0.1.0",
     "resources": ["search", "stream"],
     "allowDownloads": 0,
-    "checkValidLossless": 0
+    "checkValidLossless": 0,
+    "bitchordAuth": true
 }
