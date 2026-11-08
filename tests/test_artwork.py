@@ -558,37 +558,39 @@ class TestArtworkCache(unittest.TestCase):
 
         def worker(track_id):
             try:
-                with patch('src.scanner.TinyTag.get') as mock_get:
-                    mock_tag = Mock()
-                    mock_image = Mock()
-                    mock_image.data = f'data-{track_id}'.encode()
-                    mock_image.mime_type = 'image/jpeg'
-                    mock_tag.images = Mock()
-                    mock_tag.images.front_cover = mock_image
-                    mock_tag.images.any = mock_image
-                    mock_get.return_value = mock_tag
-
-                    track = {
-                        "id": track_id,
-                        "path": Path(__file__).parent / f"nonexistent_{track_id}.mp3",
-                    }
-                    track["path"].write_bytes(b'dummy')
-                    try:
-                        data, mime = get_artwork_for_track(track)
-                        results.append((track_id, data, mime))
-                    finally:
-                        track["path"].unlink(missing_ok=True)
+                track = {
+                    "id": track_id,
+                    "path": Path(__file__).parent / f"nonexistent_{track_id}.mp3",
+                }
+                track["path"].write_bytes(b'dummy')
+                try:
+                    data, mime = get_artwork_for_track(track)
+                    results.append((track_id, data, mime))
+                finally:
+                    track["path"].unlink(missing_ok=True)
             except Exception as e:
                 errors.append((track_id, e))
 
-        threads = []
-        for i in range(10):
-            t = threading.Thread(target=worker, args=(f"concurrent-{i}",))
-            threads.append(t)
-            t.start()
+        def mock_get(path, **kwargs):
+            mock_tag = Mock()
+            mock_image = Mock()
+            track_id = path.stem.replace("nonexistent_", "")
+            mock_image.data = f'data-{track_id}'.encode()
+            mock_image.mime_type = 'image/jpeg'
+            mock_tag.images = Mock()
+            mock_tag.images.front_cover = mock_image
+            mock_tag.images.any = mock_image
+            return mock_tag
 
-        for t in threads:
-            t.join()
+        with patch('src.scanner.TinyTag.get', side_effect=mock_get):
+            threads = []
+            for i in range(10):
+                t = threading.Thread(target=worker, args=(f"concurrent-{i}",))
+                threads.append(t)
+                t.start()
+
+            for t in threads:
+                t.join()
 
         self.assertEqual(len(errors), 0, f"Errors in concurrent access: {errors}")
         self.assertEqual(len(results), 10)
