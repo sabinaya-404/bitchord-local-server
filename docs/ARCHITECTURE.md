@@ -73,6 +73,25 @@ The server enforces path-boundary checks to prevent directory traversal and syml
 - **Symlinked music directories**: A configured `music_dirs` entry that is itself a symlink is resolved and scanned normally. The user should ensure the resolved path is intended to be accessible.
 - **Multiple music directories**: Each configured directory is validated independently. Symlinks pointing between configured music directories are allowed (the resolved target is inside another configured directory).
 
+## Artwork caching
+
+- Embedded album artwork is extracted on demand via `/artwork/{id}` endpoint.
+- In-memory cache bounded to 200 entries with FIFO eviction.
+- Generation-based invalidation: each successful `/refresh` increments a generation counter, atomically invalidating all cached entries without clearing the cache during concurrent reads.
+- Race-safe cache population: extraction started before a refresh cannot populate the new generation's cache.
+- Unsupported MIME types (non-image, image/webp, etc.) are rejected with 404.
+- Allowed MIME types: image/jpeg, image/png, image/gif, image/bmp.
+- Artwork URL included in search results only when `base_url` is HTTPS (required by BitChord add-on contract).
+
+## Library refresh locking
+
+- `POST /refresh` endpoint triggers a full library re-scan.
+- `_REFRESH_LOCK` serializes concurrent refresh operations: only one scan runs at a time; subsequent refreshes wait.
+- Atomic index replacement: new `TRACKS` list and `TRACKS_BY_ID` dict are built completely before a single lock-protected swap.
+- Readers (search, stream, audio) hold `_TRACKS_LOCK` briefly and never see partial state.
+- Scan failure preserves existing index and releases lock for subsequent retries.
+- Successful refresh clears artwork cache via generation increment.
+
 ## Deployment assumptions
 
 - The host computer remains powered on while the server is needed.
@@ -91,4 +110,14 @@ The following have been manually verified:
 - Audio URLs return playable FLAC audio.
 - BitChord Android search and playback work through Tailscale Serve over HTTPS.
 
-Automated tests have not been added yet. Client-side seeking behavior and broader audio-format compatibility remain to be verified.
+Automated tests cover:
+
+- Manifest validation (test_server.py)
+- Security headers: `Server` header suppression, standard headers preserved (tests/test_security_headers.py)
+- HTTP byte-range requests per RFC 9110 (tests/test_range_handling.py)
+- Search logic: query parsing, result limiting, case-insensitive matching, accent/punctuation normalization, word-based matching (tests/test_comprehensive.py)
+- Library refresh: atomic index replacement, refresh lock serialization, concurrent read safety (tests/test_refresh.py)
+- Artwork: endpoint behavior, MIME type allowlist, cache hit/miss, FIFO eviction, generation-based invalidation, concurrent access (tests/test_artwork.py)
+- Filesystem protections: path-boundary checks, symlink escape prevention, outside-directory blocking (tests/test_range_handling.py::TestSymlinkProtectionIntegration, tests/test_comprehensive.py::TestSymlinkProtection)
+
+Client-side seeking behavior and broader audio-format compatibility remain to be verified.

@@ -16,12 +16,19 @@
 - BitChord manifest endpoint at `/manifest.json`.
 - Search endpoint at `/search?q=...`.
 - Original audio delivery at `/audio/{id}` without transcoding.
-- HTTP byte-range support for audio responses.
+- HTTP byte-range support for audio responses (RFC 9110).
 - Stream metadata endpoint at `/stream/{id}`.
-- Quality-aware stream metadata, currently returning LOSSLESS streams for supported tracks.
+- Quality-aware stream metadata (returns actual file quality: LOSSLESS for FLAC, HIGH for other formats).
 - Configurable server host, port, and advertised base URL through `config.json`.
 - Example configuration provided in `config.example.json`.
 - Local configuration excluded from Git.
+- Album artwork extraction and caching (`/artwork/{id}` endpoint).
+- Bounded in-memory artwork cache (200 entries, FIFO eviction) with generation-based invalidation on refresh.
+- Library refresh endpoint (`POST /refresh`) with refresh lock to serialize concurrent scans.
+- Atomic track index replacement on refresh (readers never see partial state).
+- Filesystem symlink protection: path-boundary checks prevent directory traversal and symlink-based escape from configured music directories.
+- Track IDs are deterministic SHA-256 hashes of resolved absolute paths.
+- Security headers: `Server` header suppressed; standard response headers preserved.
 
 ## Relevant implementation commits
 
@@ -33,6 +40,14 @@
 - `8cb732b feat: collect audio stream metadata`
 - `4cebf74 feat: add quality-aware streaming metadata`
 - `7f20383 feat: make server address configurable`
+- `2020737 feat: add album artwork support for BitChord add-on`
+- `0762b3e feat: add manual library refresh endpoint`
+- `8b9743e feat: add refresh lock to serialize concurrent refresh operations`
+- `80d5c6e feat: add filesystem symlink protection and outside-folder prevention`
+- `7294ac6 feat: add bounded artwork caching`
+- `2b68543 perf: add dictionary index for track lookups`
+- `96a236a feat: improve search matching with normalized whole-word tokens`
+- `838f707 feat: add explicit search response allowlist`
 
 ## Manual verification
 
@@ -48,13 +63,12 @@ These are manual checks, not automated test results.
 
 ## Current limitations
 
-- No automated test files currently exist under `tests`.
-- The test discovery command previously ran zero tests.
-- Stream metadata currently supports LOSSLESS requests; other requested qualities return 404.
+- Stream metadata returns the file's actual quality (LOSSLESS for FLAC, HIGH for everything else) regardless of requested quality; other requested qualities no longer return 404.
 - Search quality and Atmos parameters have not been verified against the actual client.
 - Client-side seeking behavior has not been fully verified.
 - Wider audio-format compatibility has not been fully verified.
 - The server has no user authentication and is intended for private access.
+- Symlink protection tests are skipped on Windows without admin privileges.
 
 ## Next steps
 

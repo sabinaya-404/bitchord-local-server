@@ -158,18 +158,23 @@ The server has no user authentication. Keep access restricted to your trusted pr
 
 ### Automated tests
 
-The project includes unit test suites covering manifest validation, search limiting, RFC 9110 HTTP byte-range requests, and response header security:
+The project includes unit test suites covering manifest validation, search logic, RFC 9110 HTTP byte-range requests, response header security, library refresh locking, and artwork handling:
 
 - `test_server.py`: verifies manifest JSON schema and required properties.
 - `tests/test_security_headers.py`: verifies suppression of the `Server` header and preservation of standard response headers (`Date`, `Content-Type`, `Content-Length`, `Connection`) across routes and errors.
-- `tests/test_range_handling.py`: verifies RFC 9110 HTTP byte-range request handling (normal ranges, open-ended, suffix, oversized suffix, out-of-bounds, invalid ranges, and empty files).
-- `tests/test_comprehensive.py`: verifies search query parsing, result limiting (`MAX_SEARCH_RESULTS`), case-insensitive matching, and helper functions.
+- `tests/test_range_handling.py`: verifies RFC 9110 HTTP byte-range request handling (normal ranges, open-ended, suffix, oversized suffix, out-of-bounds, invalid ranges, and empty files) and symlink protection integration.
+- `tests/test_comprehensive.py`: verifies search query parsing, result limiting (`MAX_SEARCH_RESULTS`), case-insensitive matching, accent/punctuation normalization, whole-word matching, search response allowlist, track quality, and filesystem symlink protection.
+- `tests/test_refresh.py`: verifies library refresh atomic index replacement, refresh lock serialization, concurrent read safety, scan failure handling, and lock release on failure.
+- `tests/test_artwork.py`: verifies artwork endpoint behavior, MIME type allowlist, bounded cache with FIFO eviction, generation-based invalidation on refresh, concurrent cache access, and symlink protection for artwork.
 
 Run all tests from the project root:
 
 ```bash
 python -m unittest
 ```
+
+> [!NOTE]
+> Six symlink protection tests are skipped on Windows without administrator privileges (symlink creation requires `SeCreateSymbolicLinkPrivilege`).
 
 ### Manual verification
 
