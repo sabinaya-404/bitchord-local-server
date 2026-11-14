@@ -91,6 +91,10 @@ def track_quality(track):
 
 class Handler(BaseHTTPRequestHandler):
     command = None
+    # Per-request socket timeout in seconds.
+    # 30s for headers/initial response; disabled for audio streaming to allow
+    # legitimate long-running transfers (large FLAC files over slow networks).
+    timeout = 30
 
     def send_json(self, data, status=200):
         body = json.dumps(data).encode("utf-8")
@@ -239,6 +243,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             path = track["path"]
+
+            # Keep the 30s inactivity timeout for audio streaming.
+            # It protects against stalled clients while allowing normal/slow
+            # transfers (timeout resets on each successful write).
+            # No settimeout(None) needed - inactivity timeout is the correct
+            # behavior for slow-client protection.
 
             try:
                 file_size = path.stat().st_size

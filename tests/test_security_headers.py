@@ -18,6 +18,10 @@ class MockHTTPRequest:
     def makefile(self, mode, bufsize=-1):
         return BytesIO(self.data)
 
+    def settimeout(self, timeout):
+        """Mock socket settimeout method."""
+        pass
+
 
 class TestSecurityHeaders(unittest.TestCase):
     """Focused tests for SEC-02: suppressing Server header in all responses."""

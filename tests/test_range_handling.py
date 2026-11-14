@@ -23,6 +23,10 @@ class MockHTTPRequest:
         """Return a file-like object for reading request data."""
         return BytesIO(self.data)
 
+    def settimeout(self, timeout):
+        """Mock socket settimeout method."""
+        pass
+
 
 class TestRangeHandling(unittest.TestCase):
     """Test HTTP range request handling for audio streaming."""
@@ -469,5 +473,117 @@ class TestSymlinkProtectionIntegration(unittest.TestCase):
                         server.TRACKS_BY_ID = original_tracks_by_id
 
 
-if __name__ == '__main__':
-    unittest.main()
+class TestTimeout(unittest.TestCase):
+    """Test socket timeout behavior for slow-client protection."""
+
+    def test_handler_has_timeout_attribute(self):
+        """Test that Handler class has timeout attribute set."""
+        self.assertEqual(server.Handler.timeout, 30)
+
+    def test_audio_route_keeps_timeout(self):
+        """Test that audio route keeps inactivity timeout for slow-client protection.
+
+        Socket timeout is an inactivity timeout, not a total transfer duration limit.
+        It resets on each successful write, so normal audio streaming (even slow)
+        will not hit the timeout. Only stalled clients that stop receiving data
+        will be disconnected after 30s of inactivity.
+        """
+        # Create a temporary directory with a test audio file
+        test_dir = tempfile.TemporaryDirectory()
+        test_file_path = Path(test_dir.name) / "test.mp3"
+        with open(test_file_path, 'wb') as f:
+            f.write(b'a' * 1000)  # 1000 bytes of 'a'
+
+        mock_track = {
+            "id": "test-track-id",
+            "title": "Test Track",
+            "artist": "Test Artist",
+            "album": "Test Album",
+            "path": test_file_path.resolve(),
+            "format": "mp3",
+            "codec": "mp3",
+            "container": "mp3",
+            "sampleRate": 44100,
+            "bitDepth": 16,
+            "bitrate": 320
+        }
+
+        original_settings = server.SETTINGS.copy()
+        server.SETTINGS = {
+            **server.SETTINGS,
+            "music_dirs": list(server.SETTINGS["music_dirs"]) + [Path(test_dir.name).expanduser()]
+        }
+
+        try:
+            # Patch the TRACKS global
+            track_patch = patch.object(server, 'TRACKS', [mock_track])
+            track_patch.start()
+            tracks_by_id_patch = patch.object(server, 'TRACKS_BY_ID', {mock_track["id"]: mock_track})
+            tracks_by_id_patch.start()
+
+            handler = server.Handler(
+                request=MockHTTPRequest(),
+                client_address=('127.0.0.1', 8080),
+                server=Mock()
+            )
+            handler.requestline = ''
+            handler.raw_requestline = b''
+            handler.request_version = 'HTTP/1.1'
+            handler._status_code = 200
+            handler.headers_sent = {}
+            handler.wfile = BytesIO()
+            handler.path = f"/audio/{mock_track['id']}"
+            handler.headers = {}
+
+            # Track if settimeout(None) was called on the request
+            settimeout_calls = []
+            original_settimeout = handler.request.settimeout
+            def mock_settimeout(value):
+                settimeout_calls.append(value)
+                original_settimeout(value)
+            handler.request.settimeout = mock_settimeout
+
+            handler.do_GET()
+
+            # Verify that settimeout(None) was NOT called for audio streaming
+            # The inactivity timeout should remain active to protect against stalled clients
+            self.assertNotIn(None, settimeout_calls, "Audio route should NOT disable timeout; inactivity timeout protects against stalled clients")
+
+            track_patch.stop()
+            tracks_by_id_patch.stop()
+        finally:
+            server.SETTINGS = original_settings
+            test_dir.cleanup()
+
+    def test_non_audio_routes_keep_timeout(self):
+        """Test that non-audio routes keep the default timeout."""
+        handler = server.Handler(
+            request=MockHTTPRequest(),
+            client_address=('127.0.0.1', 8080),
+            server=Mock()
+        )
+        handler.requestline = ''
+        handler.raw_requestline = b''
+        handler.request_version = 'HTTP/1.1'
+        handler._status_code = 200
+        handler.headers_sent = {}
+        handler.wfile = BytesIO()
+        handler.path = "/search?q=test"
+        handler.headers = {}
+
+        # Track if settimeout was called with non-None value
+        settimeout_calls = []
+        original_settimeout = handler.request.settimeout
+        def mock_settimeout(value):
+            settimeout_calls.append(value)
+            original_settimeout(value)
+        handler.request.settimeout = mock_settimeout
+
+        handler.do_GET()
+
+        # For non-audio routes, the default timeout (30) is set during setup
+        # Note: The BaseHTTPRequestHandler.setup() calls settimeout(self.timeout) which is 30
+        # We can't easily test this without a real socket, but we can verify the class attribute
+        self.assertEqual(server.Handler.timeout, 30)
+
+        # Both audio and non-audio routes use the same inactivity timeout

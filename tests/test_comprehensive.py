@@ -11,6 +11,9 @@ class MockHTTPRequest:
     def makefile(self, mode="rb", bufsize=-1):
         return BytesIO(b"")
 
+    def settimeout(self, timeout):
+        pass
+
 import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 

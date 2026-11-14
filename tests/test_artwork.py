@@ -25,6 +25,10 @@ class MockHTTPRequest:
         """Return a file-like object for reading request data."""
         return BytesIO(self.data)
 
+    def settimeout(self, timeout):
+        """Mock socket settimeout method."""
+        pass
+
 
 class TestArtwork(unittest.TestCase):
     """Test album artwork functionality."""

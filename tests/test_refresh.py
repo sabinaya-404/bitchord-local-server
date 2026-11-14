@@ -24,6 +24,10 @@ class MockHTTPRequest:
         """Return a file-like object for reading request data."""
         return BytesIO(self.data)
 
+    def settimeout(self, timeout):
+        """Mock socket settimeout method."""
+        pass
+
 
 class TestRefresh(unittest.TestCase):
     """Test library refresh functionality."""
