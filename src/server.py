@@ -143,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
         error_body = f"{code}: {explain}".encode('utf-8')
         self.send_header("Content-Length", str(len(error_body)))
         self.end_headers()
-        if self.wfile:
+        if self.wfile and not getattr(self, "_head_only", False):
             self.wfile.write(error_body)
 
     def do_GET(self):
@@ -270,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
 
                 if range_header:
                     if (
-                        not range_header.startswith("bytes=")
+                        range_header[:6].lower() != "bytes="
                         or "," in range_header
                     ):
                         self.send_response(416)
@@ -278,6 +278,7 @@ class Handler(BaseHTTPRequestHandler):
                             "Content-Range",
                             f"bytes */{file_size}",
                         )
+                        self.send_header("Content-Length", "0")
                         self.end_headers()
                         return
 
@@ -308,6 +309,7 @@ class Handler(BaseHTTPRequestHandler):
                             "Content-Range",
                             f"bytes */{file_size}",
                         )
+                        self.send_header("Content-Length", "0")
                         self.end_headers()
                         return
 
@@ -342,7 +344,7 @@ class Handler(BaseHTTPRequestHandler):
                 remaining = length
 
                 try:
-                    while remaining > 0:
+                    while remaining > 0 and not getattr(self, "_head_only", False):
                         chunk = audio_file.read(min(CHUNK_SIZE, remaining))
                         if not chunk:
                             break
@@ -391,6 +393,13 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(image_data)
             return
 
+        self.send_error(404)
+
+    def do_HEAD(self):
+        self._head_only = True
+        if urlsplit(self.path).path.startswith("/audio/"):
+            self.do_GET()
+            return
         self.send_error(404)
 
     def do_POST(self):

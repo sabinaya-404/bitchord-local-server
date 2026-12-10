@@ -257,6 +257,48 @@ class TestRangeHandling(unittest.TestCase):
         self._get_response()
         self.assertEqual(self.handler._status_code, 404)
 
+    def test_head_audio_request_returns_headers_without_body(self):
+        """HEAD returns the same headers as GET but no body."""
+        self.handler.path = f"/audio/{self.mock_track['id']}"
+        self.handler.headers = {}
+        self.handler.wfile = BytesIO()
+        self.handler.do_HEAD()
+
+        self.assertEqual(self.handler._status_code, 200)
+        self.assertEqual(self.handler.headers_sent['Content-Length'], '1000')
+        self.assertEqual(self.handler.headers_sent['Accept-Ranges'], 'bytes')
+        body = self.handler.wfile.getvalue().split(b'\r\n\r\n', 1)[1]
+        self.assertEqual(body, b'')
+
+    def test_head_audio_range_request_returns_range_headers_without_body(self):
+        """HEAD with a Range header returns 206 headers and no body."""
+        self.handler.path = f"/audio/{self.mock_track['id']}"
+        self.handler.headers = {'Range': 'bytes=0-99'}
+        self.handler.wfile = BytesIO()
+        self.handler.do_HEAD()
+
+        self.assertEqual(self.handler._status_code, 206)
+        self.assertEqual(self.handler.headers_sent['Content-Range'], 'bytes 0-99/1000')
+        self.assertEqual(self.handler.headers_sent['Content-Length'], '100')
+        body = self.handler.wfile.getvalue().split(b'\r\n\r\n', 1)[1]
+        self.assertEqual(body, b'')
+
+    def test_invalid_range_response_has_zero_content_length(self):
+        """416 responses carry an explicit Content-Length of 0."""
+        self._create_range_request("bytes=200-100")
+        self._get_response()
+
+        self.assertEqual(self.handler._status_code, 416)
+        self.assertEqual(self.handler.headers_sent['Content-Length'], '0')
+
+    def test_range_unit_is_case_insensitive(self):
+        """The bytes range unit is matched case-insensitively."""
+        self._create_range_request("Bytes=0-99")
+        response_body = self._get_response()
+
+        self.assertEqual(self.handler._status_code, 206)
+        self.assertEqual(len(response_body), 100)
+
 
 class TestSymlinkProtectionIntegration(unittest.TestCase):
     """Integration test for symlink protection blocking access to files outside music directories."""
