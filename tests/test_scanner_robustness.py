@@ -45,6 +45,18 @@ class TestScanSkipsCorruptFiles(unittest.TestCase):
             self.assertEqual(result, (None, None))
 
 
+class TestMissingMusicDirectory(unittest.TestCase):
+    def test_missing_directory_logs_warning_and_returns_no_tracks(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing = Path(tmpdir) / "does-not-exist"
+
+            with self.assertLogs(level="WARNING") as logs:
+                tracks = scan_music([missing])
+
+            self.assertEqual(tracks, [])
+            self.assertTrue(any("not found" in message for message in logs.output))
+
+
 class TestScanDeduplication(unittest.TestCase):
     def test_same_directory_listed_twice_yields_one_track(self):
         with tempfile.TemporaryDirectory() as tmpdir:

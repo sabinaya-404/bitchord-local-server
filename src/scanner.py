@@ -84,6 +84,7 @@ def scan_music(music_dirs):
 
     for music_dir in music_dirs:
         if not music_dir.is_dir():
+            logging.warning(f"Music directory not found, skipping: {music_dir}")
             continue
 
         for path in music_dir.rglob("*"):
