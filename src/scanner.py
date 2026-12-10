@@ -4,7 +4,7 @@ import threading
 import unicodedata
 from pathlib import Path
 
-from tinytag import TinyTag
+from tinytag import TinyTag, TinyTagException
 
 TRACK_ID_LENGTH = 16
 
@@ -90,6 +90,10 @@ def scan_music(music_dirs):
                 continue
 
             try:
+                if path.stat().st_size == 0:
+                    logging.warning(f"Skipping empty music file {path}")
+                    continue
+
                 tag = TinyTag.get(path, tags=True, duration=True, image=False)
                 if tag is None:
                     continue
@@ -134,7 +138,7 @@ def scan_music(music_dirs):
                     }
                 )
 
-            except (OSError, ValueError, TypeError, KeyError) as e:
+            except (OSError, ValueError, TypeError, KeyError, TinyTagException) as e:
                 logging.warning(f"Skipping unreadable music file {path}: {e}")
                 continue
 
@@ -182,6 +186,6 @@ def get_artwork_for_track(track):
 
         return image_data, mime_type
 
-    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, TinyTagException) as e:
         logging.warning(f"Failed to extract artwork for {path}: {e}")
         return None, None
