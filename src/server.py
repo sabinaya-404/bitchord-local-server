@@ -350,14 +350,14 @@ class Handler(BaseHTTPRequestHandler):
                             break
                         self.wfile.write(chunk)
                         remaining -= len(chunk)
-                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-                    # Client disconnected - suppress traceback
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
+                    # Client disconnected or stalled - suppress traceback
                     pass
                 finally:
                     audio_file.close()
 
-            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-                # Client disconnected before/during headers
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
+                # Client disconnected or stalled before/during headers
                 audio_file.close()
                 return
             return

@@ -299,6 +299,18 @@ class TestRangeHandling(unittest.TestCase):
         self.assertEqual(self.handler._status_code, 206)
         self.assertEqual(len(response_body), 100)
 
+    def test_stalled_client_timeout_during_audio_write_does_not_raise(self):
+        """A socket timeout while sending audio is treated as a disconnect."""
+        class FailingWfile(BytesIO):
+            def write(self, data):
+                raise TimeoutError("timed out")
+
+        self.handler.path = f"/audio/{self.mock_track['id']}"
+        self.handler.headers = {}
+        self.handler.wfile = FailingWfile()
+
+        self.handler.do_GET()
+
 
 class TestSymlinkProtectionIntegration(unittest.TestCase):
     """Integration test for symlink protection blocking access to files outside music directories."""
