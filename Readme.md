@@ -156,7 +156,9 @@ The server has no user authentication. Keep access restricted to your trusted pr
 - `GET /manifest.json`: add-on manifest.
 - `GET /search?q=...`: search indexed tracks.
 - `GET /stream/{id}`: stream metadata for a supported quality.
-- `GET /audio/{id}`: original audio bytes, including byte-range responses.
+- `GET /artwork/{id}`: embedded album artwork, when available.
+- `GET /audio/{id}`: original audio bytes, including byte-range responses. `HEAD` returns the same headers without a body.
+- `POST /refresh`: rescan the music library.
 
 ## Development verification
 

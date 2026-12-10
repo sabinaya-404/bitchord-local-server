@@ -91,6 +91,6 @@ These are manual checks, not automated test results.
 ## Next steps
 
 1. Verify seeking and HTTP Range behavior through the actual BitChord client.
-2. Add automated tests for configuration, routes, and range requests.
+2. Add automated tests for configuration handling (route and range-request tests already exist).
 3. Test broader audio-format compatibility.
 4. Review compatibility and security before considering wider deployment.

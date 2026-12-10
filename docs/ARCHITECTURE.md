@@ -16,7 +16,7 @@ A Python application exposes a user's local music collection through a custom Bi
 
 - Reads settings from local `config.json`, falling back to defaults when the file is missing.
 - Scans configured music directories at startup.
-- Exposes the manifest, search, stream metadata, and audio endpoints.
+- Exposes the manifest, search, stream metadata, artwork, and audio endpoints, plus a manual library refresh endpoint.
 - Returns audio bytes and supports HTTP byte-range requests.
 - Uses indexed track IDs rather than accepting arbitrary filesystem paths from requests.
 
@@ -77,7 +77,7 @@ The server enforces path-boundary checks to prevent directory traversal and syml
 
 - Embedded album artwork is extracted on demand via `/artwork/{id}` endpoint.
 - In-memory cache bounded to 200 entries with FIFO eviction.
-- Generation-based invalidation: each successful `/refresh` increments a generation counter, atomically invalidating all cached entries without clearing the cache during concurrent reads.
+- Generation-based invalidation: each successful `/refresh` clears the cache and increments a generation counter under the cache lock, so entries extracted before the refresh cannot repopulate the new generation.
 - Race-safe cache population: extraction started before a refresh cannot populate the new generation's cache.
 - Unsupported MIME types (non-image, image/webp, etc.) are rejected with 404.
 - Allowed MIME types: image/jpeg, image/png, image/gif, image/bmp.
@@ -88,7 +88,7 @@ The server enforces path-boundary checks to prevent directory traversal and syml
 - `POST /refresh` endpoint triggers a full library re-scan.
 - `_REFRESH_LOCK` serializes concurrent refresh operations: only one scan runs at a time; subsequent refreshes wait.
 - Atomic index replacement: new `TRACKS` list and `TRACKS_BY_ID` dict are built completely before a single lock-protected swap.
-- Readers (search, stream, audio) hold `_TRACKS_LOCK` briefly and never see partial state.
+- Track lookups by ID hold `_TRACKS_LOCK` briefly; the list and dictionary are swapped together under the same lock, so readers never see partial state.
 - Scan failure preserves existing index and releases lock for subsequent retries.
 - Successful refresh clears artwork cache via generation increment.
 
