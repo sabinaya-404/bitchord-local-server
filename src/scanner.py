@@ -80,6 +80,7 @@ def get_tag(tags, name, fallback):
 
 def scan_music(music_dirs):
     tracks = []
+    seen_track_ids = set()
 
     for music_dir in music_dirs:
         if not music_dir.is_dir():
@@ -116,6 +117,10 @@ def scan_music(music_dirs):
                 track_id = hashlib.sha256(
                     str(resolved_path).casefold().encode("utf-8")
                 ).hexdigest()[:TRACK_ID_LENGTH]
+
+                if track_id in seen_track_ids:
+                    continue
+                seen_track_ids.add(track_id)
 
                 search_string = normalize(f"{title} {artist} {album}")
 

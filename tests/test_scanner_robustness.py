@@ -45,5 +45,29 @@ class TestScanSkipsCorruptFiles(unittest.TestCase):
             self.assertEqual(result, (None, None))
 
 
+class TestScanDeduplication(unittest.TestCase):
+    def test_same_directory_listed_twice_yields_one_track(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            music_dir = Path(tmpdir)
+            (music_dir / "a.mp3").write_bytes(b"x" * 100)
+
+            tracks = scan_music([music_dir, music_dir])
+
+            self.assertEqual(len(tracks), 1)
+
+    def test_overlapping_parent_and_child_directories_yield_no_duplicates(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            music_dir = Path(tmpdir)
+            (music_dir / "a.mp3").write_bytes(b"x" * 100)
+            sub_dir = music_dir / "sub"
+            sub_dir.mkdir()
+            (sub_dir / "b.mp3").write_bytes(b"y" * 100)
+
+            tracks = scan_music([music_dir, sub_dir])
+
+            self.assertEqual(len(tracks), 2)
+            self.assertEqual(len({t["id"] for t in tracks}), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
