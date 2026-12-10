@@ -290,12 +290,18 @@ class TestSymlinkProtection(unittest.TestCase):
     """Test symlink protection function."""
 
     def setUp(self):
-        """Backup original SETTINGS."""
+        """Backup original SETTINGS and point music_dirs at a temporary root."""
         self.original_settings = server.SETTINGS.copy()
+        self._music_root = tempfile.TemporaryDirectory()
+        server.SETTINGS = {
+            **server.SETTINGS,
+            "music_dirs": [Path(self._music_root.name)],
+        }
 
     def tearDown(self):
-        """Restore original SETTINGS."""
+        """Restore original SETTINGS and remove the temporary root."""
         server.SETTINGS = self.original_settings
+        self._music_root.cleanup()
 
     def test_path_under_music_dirs_returns_true(self):
         """Test that a path under a music directory returns True."""

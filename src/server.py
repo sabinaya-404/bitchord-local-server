@@ -10,9 +10,19 @@ from src.scanner import scan_music, get_artwork_for_track, normalize, is_path_un
 
 MANIFEST_PATH = Path(__file__).with_name("manifest.json")
 SETTINGS = load_settings()
-TRACKS = scan_music(SETTINGS["music_dirs"])
-TRACKS_BY_ID = {t["id"]: t for t in TRACKS}
-print(f"Indexed {len(TRACKS)} tracks.")
+TRACKS = []
+TRACKS_BY_ID = {}
+
+
+def initialize_library():
+    """Scan the configured music directories and populate the track index.
+
+    Called once at startup; importing this module does not scan the library.
+    """
+    global TRACKS, TRACKS_BY_ID
+    TRACKS = scan_music(SETTINGS["music_dirs"])
+    TRACKS_BY_ID = {t["id"]: t for t in TRACKS}
+    print(f"Indexed {len(TRACKS)} tracks.")
 
 MAX_SEARCH_RESULTS = 50
 
@@ -399,6 +409,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    initialize_library()
     server = ThreadingHTTPServer(
         (SETTINGS["host"], SETTINGS["port"]),
         Handler,
