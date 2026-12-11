@@ -180,6 +180,8 @@ def get_artwork_for_track(track):
         mime_type = image.mime_type
         if not mime_type:
             mime_type = "image/jpeg"
+        elif mime_type == "image/jpg":
+            mime_type = "image/jpeg"
 
         image_data = image.data
 

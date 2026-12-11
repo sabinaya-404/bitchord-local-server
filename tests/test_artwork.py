@@ -349,6 +349,26 @@ class TestScannerArtwork(unittest.TestCase):
         self.assertIsNone(data)
         self.assertIsNone(mime)
 
+    def test_get_artwork_normalizes_jpg_mime_type(self):
+        """TinyTag may report image/jpg; it is normalized to image/jpeg."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            track_path = Path(tmpdir) / "track.mp3"
+            track_path.write_bytes(b"dummy")
+            track = {"id": "jpg-mime-track", "path": track_path}
+
+            mock_image = Mock()
+            mock_image.data = b"image-bytes"
+            mock_image.mime_type = "image/jpg"
+            mock_tag = Mock()
+            mock_tag.images.front_cover = mock_image
+            mock_tag.images.any = mock_image
+
+            with patch("src.scanner.TinyTag.get", return_value=mock_tag):
+                data, mime = get_artwork_for_track(track)
+
+            self.assertEqual(data, b"image-bytes")
+            self.assertEqual(mime, "image/jpeg")
+
 
 class TestArtworkCache(unittest.TestCase):
     """Test the artwork caching functionality."""
