@@ -1269,6 +1269,38 @@ class TestSearchMatching(unittest.TestCase):
         self.assertEqual(len(data["tracks"]), server.MAX_SEARCH_RESULTS)
         self.assertEqual(len(data["tracks"]), 50)
 
+    def test_search_omits_placeholder_artist_and_album(self):
+        """Unknown Artist/Unknown Album placeholders are not sent to the client."""
+        if not TAG_AVAILABLE:
+            self.skipTest("Tag not available")
+
+        tracks = [
+            {
+                "id": "t1",
+                "title": "Track",
+                "artist": "Unknown Artist",
+                "album": "Unknown Album",
+                "duration": 180,
+                "format": "mp3",
+                "codec": "mp3",
+                "container": "mp3",
+                "sampleRate": 44100,
+                "bitDepth": 16,
+                "bitrate": 160,
+                "track": None,
+                "path": Path("/music/track.mp3"),
+                "_search": normalize("Track Unknown Artist Unknown Album"),
+            },
+        ]
+        _set_tracks(tracks)
+
+        handler, data = self._make_handler("/search?q=track")
+        self.assertEqual(len(data["tracks"]), 1)
+        response_track = data["tracks"][0]
+        self.assertNotIn("artist", response_track)
+        self.assertNotIn("album", response_track)
+        self.assertEqual(response_track["title"], "Track")
+
     def test_search_no_internal_fields_in_response(self):
         """Test that _search and path are never exposed in search response."""
         if not TAG_AVAILABLE:

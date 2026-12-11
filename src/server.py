@@ -191,6 +191,8 @@ class Handler(BaseHTTPRequestHandler):
                                 key: value
                                 for key, value in track.items()
                                 if key in ALLOWED_SEARCH_FIELDS
+                                and not (key == "artist" and value == "Unknown Artist")
+                                and not (key == "album" and value == "Unknown Album")
                             },
                             "audioQuality": track_quality(track),
                             **(
