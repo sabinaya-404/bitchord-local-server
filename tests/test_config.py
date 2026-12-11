@@ -1,0 +1,92 @@
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+import src.config as config
+
+
+class TestLoadSettings(unittest.TestCase):
+    def _load_with_config(self, data):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = Path(tmpdir) / "config.json"
+            config_path.write_text(json.dumps(data), encoding="utf-8")
+            with patch.object(config, "CONFIG_PATH", config_path):
+                return config.load_settings()
+
+    def _load_with_missing_config(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_path = Path(tmpdir) / "config.json"
+            with patch.object(config, "CONFIG_PATH", missing_path):
+                return config.load_settings()
+
+    def test_missing_config_uses_defaults(self):
+        settings = self._load_with_missing_config()
+
+        self.assertEqual(settings["music_dirs"], [Path.home() / "Music"])
+        self.assertEqual(settings["host"], "127.0.0.1")
+        self.assertEqual(settings["port"], 8765)
+        self.assertEqual(settings["base_url"], "http://127.0.0.1:8765")
+
+    def test_valid_config_is_parsed_and_expanded(self):
+        settings = self._load_with_config(
+            {
+                "music_dirs": ["~/Music", "/srv/music"],
+                "host": "127.0.0.1",
+                "port": 9000,
+                "base_url": "https://example.invalid/",
+            }
+        )
+
+        self.assertEqual(settings["music_dirs"][0], Path.home() / "Music")
+        self.assertEqual(len(settings["music_dirs"]), 2)
+        self.assertEqual(settings["host"], "127.0.0.1")
+        self.assertEqual(settings["port"], 9000)
+        # Trailing slash is stripped so URL joins stay well-formed.
+        self.assertEqual(settings["base_url"], "https://example.invalid")
+
+    def test_default_base_url_uses_configured_port(self):
+        settings = self._load_with_config({"port": 9123})
+
+        self.assertEqual(settings["base_url"], "http://127.0.0.1:9123")
+
+    def test_music_dirs_must_be_a_list_of_non_empty_strings(self):
+        for bad_value in ["~/Music", [123], [""], ["  "], [None]]:
+            with self.subTest(music_dirs=bad_value):
+                with self.assertRaises(ValueError):
+                    self._load_with_config({"music_dirs": bad_value})
+
+    def test_host_must_be_a_non_empty_string(self):
+        for bad_value in ["", "  ", 123, None]:
+            with self.subTest(host=bad_value):
+                with self.assertRaises(ValueError):
+                    self._load_with_config({"host": bad_value})
+
+    def test_port_must_be_an_int_in_range(self):
+        for bad_value in [0, -1, 65536, "8765", 8765.0, True, None]:
+            with self.subTest(port=bad_value):
+                with self.assertRaises(ValueError):
+                    self._load_with_config({"port": bad_value})
+
+    def test_base_url_must_be_an_http_url(self):
+        for bad_value in ["ftp://example.invalid", "127.0.0.1:8765", 123, None]:
+            with self.subTest(base_url=bad_value):
+                with self.assertRaises(ValueError):
+                    self._load_with_config({"base_url": bad_value})
+
+    def test_malformed_json_raises_value_error(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = Path(tmpdir) / "config.json"
+            config_path.write_text("{not json", encoding="utf-8")
+            with patch.object(config, "CONFIG_PATH", config_path):
+                with self.assertRaises(ValueError):
+                    config.load_settings()
+
+
+if __name__ == "__main__":
+    unittest.main()
