@@ -398,7 +398,7 @@ class TestSymlinkProtection(unittest.TestCase):
                 tracks = scan_music(music_dirs)
                 # Both should resolve to the same path, so only one track (deduplication by path not implemented, but both will have same track_id)
                 # At minimum, the symlink should not cause an error and should be indexed
-                link_tracks = [t for t in tracks if t.get("path") and real_file.resolve() in t["path"].parents]
+                link_tracks = [t for t in tracks if t.get("path") == real_file.resolve()]
                 self.assertGreaterEqual(len(link_tracks), 1, "Symlink inside music dir should be indexed")
             finally:
                 if link_path.exists():

@@ -492,15 +492,26 @@ class TestSymlinkProtectionIntegration(unittest.TestCase):
                             **server.SETTINGS,
                             "music_dirs": [music_dir_path]
                         }
-                        # Scan the music directory to populate TRACKS
-                        tracks = scan_music([music_dir_path])
-                        server.TRACKS = tracks
-                        server.TRACKS_BY_ID = {t["id"]: t for t in tracks}
-                        # Find the track for the symlink (should be one track)
-                        self.assertEqual(len(tracks), 1)
-                        track = tracks[0]
-                        # The track's path should be the resolved path (i.e., target_file)
-                        self.assertEqual(track["path"], target_file.resolve())
+                        # The scanner rejects outside-pointing symlinks at scan
+                        # time (covered by the scanner tests), so build the
+                        # track the way the scanner would store it — with the
+                        # resolved target path — and check the endpoint itself
+                        # also refuses it.
+                        track = {
+                            "id": "symlink-outside-track",
+                            "title": "Target",
+                            "artist": "Artist",
+                            "album": "Album",
+                            "path": symlink_path.resolve(),
+                            "format": "mp3",
+                            "codec": "mp3",
+                            "container": "mp3",
+                            "sampleRate": 44100,
+                            "bitDepth": 16,
+                            "bitrate": 320,
+                        }
+                        server.TRACKS = [track]
+                        server.TRACKS_BY_ID = {track["id"]: track}
 
                         handler = server.Handler(
                             request=MockHTTPRequest(),
