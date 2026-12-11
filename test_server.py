@@ -12,7 +12,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(manifest["name"], "Local Music")
         self.assertIn("search", manifest["resources"])
         self.assertIn("stream", manifest["resources"])
-        self.assertEqual(manifest["allowDownloads"], 1)
+        self.assertEqual(manifest["allowDownloads"], 0)
         self.assertEqual(manifest["checkValidLossless"], 0)
 
 
