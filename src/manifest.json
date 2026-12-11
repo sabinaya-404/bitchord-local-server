@@ -3,6 +3,6 @@
     "name": "Local Music",
     "version": "0.1.0",
     "resources": ["search", "stream"],
-    "allowDownloads": 0,
+    "allowDownloads": 1,
     "checkValidLossless": 0
 }
