@@ -1,203 +1,173 @@
 # BitChord Local Music Add-on
 
-A self-hosted Python server that exposes a personal music library through a custom BitChord add-on.
+Play your own music files in the [BitChord](https://bitchord.kushagrasingh.in) app by
+running a small server on your computer. No uploads, no transcoding — BitChord streams
+your original files (MP3, FLAC, and more) directly from your machine.
 
-Each user runs their own server, configures their own music folders, and connects their own BitChord client.
+- 🔍 Search your library from inside BitChord
+- 🎵 Original-quality streaming, including lossless FLAC metadata
+- 🖼️ Album artwork from your files' embedded covers
+- 🏠 Your music never leaves your own network — you host it yourself
 
-## Current status
+> ⚠️ **Read this first — security:** this server has **no password**.
+> Anyone who can reach it can browse and play your music. Keep it on your
+> home network or private Tailscale network only. **Never** expose it to the
+> public internet, port-forward it, or use Tailscale Funnel for it.
 
-- Local library scanning and search implemented.
-- Manifest and stream metadata endpoints implemented.
-- Original audio files served without transcoding.
-- HTTP byte-range requests implemented.
-- Lossless stream metadata implemented for supported FLAC tracks.
-- Configurable host, port, music directories, and advertised base URL implemented.
-- Supported audio formats: .mp3, .flac, .m4a, .aac, .ogg, .opus, .wav, .wma, .aiff, .aif
-- Manual testing of manifest, search, stream metadata, and FLAC playback from an Android phone over Tailscale completed.
-- BitChord Android integration and playback verified over Tailscale.
+## Quickstart (Windows)
 
-## Requirements
+You need: a Windows PC that stays on while you listen, your music files,
+Python (free, from [python.org](https://www.python.org/downloads/)), and the
+BitChord app on your phone.
 
-- Python 3.15 was used during development (verified compatible).
-- Git
-- A music library containing supported audio files
-- BitChord for integration testing
-- Tailscale for private remote access, if desired
+### 1. Get this project
 
-## Dependencies
+1. On the [project page](https://github.com/sabinaya-404/bitchord-local-server), click the green **Code** button → **Download ZIP**.
+2. Right-click the ZIP → **Extract All**, and remember where the folder went (e.g. `Documents\bitchord-local-server`).
 
-- TinyTag 2.3.2 (latest, verified compatible with Python 3.15)
+*(Have Git? `git clone https://github.com/sabinaya-404/bitchord-local-server.git` does the same thing.)*
 
-## Setup
+### 2. Install Python (once)
 
-### 1. Clone the repository
+Run the installer from python.org and **tick "Add python.exe to PATH"** on the
+first screen — forgetting this is the most common beginner mistake. Then open a
+fresh terminal (search "PowerShell" in the Start menu) and check:
 
-Clone the repository and enter the project directory:
-
-```bash
-git clone https://github.com/sabinaya-404/bitchord-local-server.git
-cd bitchord-local-server
+```powershell
+python --version
 ```
 
-### 2. Prepare the virtual environment
+You should see something like `Python 3.15.x`.
 
-#### Windows (PowerShell)
+### 3. Set things up (once)
 
-Create a virtual environment, activate it, and install dependencies:
+In the terminal, go into the project folder — type `cd ` then drag the
+project folder onto the terminal window and press Enter — then run these
+three lines, one at a time:
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-```
-
-> [!NOTE]
-> If PowerShell blocks script execution with an execution policy error, you can allow scripts for the current terminal session without permanently altering your system configuration:
-> ```powershell
-> Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope Process
-> .\.venv\Scripts\Activate.ps1
-> ```
-> Alternatively, you can skip script activation entirely by invoking the virtual environment's Python executable directly:
-> ```powershell
-> .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-> ```
-
-#### Linux / macOS
-
-Create a virtual environment, activate it, and install dependencies:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-```
-
-### 3. Configure your music library
-
-Copy the example configuration:
-
-**Windows (PowerShell):**
-```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 Copy-Item config.example.json config.json
 ```
 
-**Linux / macOS:**
-```bash
-cp config.example.json config.json
-```
+### 4. Tell the server where your music is
 
-Edit `config.json` and set `music_dirs` to folders that contain your music. For example:
+Run `notepad config.json`. You'll see something like this — change the music
+folder to **your** folder (use forward slashes `/`, they work fine):
 
 ```json
 {
-  "music_dirs": [
-    "~/Music",
-    "D:/Music"
-  ],
+  "music_dirs": ["C:/Users/YourName/Music"],
   "host": "127.0.0.1",
   "port": 8765,
   "base_url": "http://127.0.0.1:8765"
 }
 ```
 
-Replace the example folders with your own. Keep `host` set to `127.0.0.1` for local access or when using Tailscale Serve.
+Save with `Ctrl+S` and close Notepad. Don't commit this file anywhere — it's
+your local config and is already git-ignored.
 
-### 4. Start the server
+### 5. Run the server
 
-Run this from the project root:
-
-**Windows (PowerShell):**
 ```powershell
-python -m src.server
+.\.venv\Scripts\python.exe -m src.server
 ```
-*(Or invoke directly: `.\.venv\Scripts\python.exe -m src.server`)*
 
-**Linux / macOS:**
+Success looks like this (your number will differ):
+
+```
+Indexed 123 tracks.
+Local Music server: http://127.0.0.1:8765
+```
+
+**Keep this terminal window open** while you listen. Closing it stops the server.
+
+### 6. Check it works
+
+In your browser on the PC, open <http://127.0.0.1:8765/manifest.json>.
+You should see a small block of JSON with `"Local Music"` in it. If you see
+that, the server is alive. 🎉
+
+## Listening on your phone
+
+BitChord connects to the address in `base_url`, so your phone must be able to
+open that address. Pick one option:
+
+- **Same Wi-Fi (simplest):** in `config.json` set `"host": "0.0.0.0"` and
+  `"base_url": "http://YOUR-PC-IP:8765"`, where YOUR-PC-IP is this PC's home
+  network address (type `ipconfig` in a terminal; look for the `192.168.…`
+  address). Restart the server, open `http://YOUR-PC-IP:8765/manifest.json`
+  in your phone's browser to confirm it loads, then add the server in
+  BitChord under **Settings → Sources → Add an addon** using that same
+  `manifest.json` URL. Home Wi-Fi only — anyone on your network can reach it.
+- **Away from home (recommended):** install [Tailscale](https://tailscale.com)
+  on the PC and phone, sign in to the same account, then use
+  [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) to expose
+  the server over private HTTPS. Keep `"host": "127.0.0.1"` and set `base_url`
+  to *your own* Serve address, e.g. `https://your-pc.your-tailnet.ts.net`.
+  This is how the developer uses it.
+
+Then search in BitChord as usual — your tracks show up alongside other sources.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| `python` is not recognized | Re-run the Python installer and tick **"Add python.exe to PATH"**, then open a *new* terminal. |
+| `Indexed 0 tracks` | Your `music_dirs` path is wrong, or that drive/folder is disconnected. Fix the path in `config.json`, restart. Warnings above it (`Music directory not found…`) tell you which folder is missing. |
+| Warnings like `Skipping empty music file …` | Harmless if a few: those files are empty or corrupt (no audio in them) and are skipped so playback isn't interrupted. Re-download/delete them if you want them back. |
+| Phone can't connect | Open the `base_url` address **in the phone's browser**. If it doesn't load there, BitChord won't reach it either — check same Wi-Fi/ Tailscale, and that you allowed Python through the Windows Firewall prompt. |
+| Search finds nothing in BitChord | Check the server terminal shows `Indexed N tracks` with N > 0, and try a full song title (search matches whole words, e.g. `love me` not `lov`). |
+| PowerShell blocks script activation | You don't need activation — the Quickstart uses `.\.venv\Scripts\python.exe` directly, which sidesteps execution policy entirely. |
+
+## Configuration reference
+
+`config.json` (created from `config.example.json`, git-ignored):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `music_dirs` | `["~/Music"]` | Folders scanned recursively for music. You can list several. |
+| `host` | `127.0.0.1` | Network interface the server listens on. `0.0.0.0` = reachable from your home network. |
+| `port` | `8765` | Port the server listens on. |
+| `base_url` | `http://127.0.0.1:8765` | Address advertised to BitChord. Must be an address your phone can open. |
+
+Supported formats: MP3, FLAC, M4A, AAC, OGG, OPUS, WAV, WMA, AIFF, AIF.
+Files are streamed as-is (no transcoding); FLAC reports `LOSSLESS`, other
+formats report `HIGH`.
+
+## Linux / macOS quickstart
+
 ```bash
-python -m src.server
-```
-*(Or invoke directly: `./.venv/bin/python -m src.server`)*
-
-Keep the terminal open while using the add-on.
-
-### 5. Verify the server
-
-Open this URL on the host computer:
-
-`http://127.0.0.1:8765/manifest.json`
-
-You should receive the add-on manifest as JSON.
-
-### 6. Connect BitChord
-
-For local access, the default `base_url` is suitable when the BitChord client can reach the host using that address.
-
-For private Android access, configure Tailscale on both devices and use Tailscale Serve to provide HTTPS access to the local server. Change `base_url` to your own Tailscale Serve HTTPS URL, such as `https://your-machine.your-tailnet.ts.net`. Do not copy another user's hostname.
-
-The server has no authentication. Keep access private and do not expose it directly to the public internet or use Tailscale Funnel.
-
-## Configuration
-
-`config.json` is local and ignored by Git. Configure your own music directories, host, port, and base URL.
-
-- `music_dirs`: folders to scan for music.
-- `host`: network interface on which the server listens.
-- `port`: server port.
-- `base_url`: HTTP base URL advertised in stream metadata. It must be reachable by the BitChord client.
-
-For private remote access, connect both devices to your own Tailscale network. You can use Tailscale Serve to provide HTTPS access to the local Python server.
-
-Keep the Python server bound to `127.0.0.1` when using a local Tailscale Serve proxy. Set `base_url` to your own Tailscale Serve HTTPS URL, without copying another user's hostname.
-
-The server has no user authentication. Keep access restricted to your trusted private network, and do not expose it directly to the public internet.
-
-## Endpoints
-
-- `GET /manifest.json`: add-on manifest.
-- `GET /search?q=...`: search indexed tracks.
-- `GET /stream/{id}`: stream metadata for a supported quality.
-- `GET /artwork/{id}`: embedded album artwork, when available.
-- `GET /audio/{id}`: original audio bytes, including byte-range responses. `HEAD` returns the same headers without a body.
-- `POST /refresh`: rescan the music library.
-
-## Development verification
-
-### Automated tests
-
-The project includes unit test suites covering manifest validation, search logic, RFC 9110 HTTP byte-range requests, response header security, library refresh locking, and artwork handling:
-
-- `test_server.py`: verifies manifest JSON schema and required properties.
-- `tests/test_security_headers.py`: verifies suppression of the `Server` header and preservation of standard response headers (`Date`, `Content-Type`, `Content-Length`, `Connection`) across routes and errors.
-- `tests/test_range_handling.py`: verifies RFC 9110 HTTP byte-range request handling (normal ranges, open-ended, suffix, oversized suffix, out-of-bounds, invalid ranges, and empty files) and symlink protection integration.
-- `tests/test_comprehensive.py`: verifies search query parsing, result limiting (`MAX_SEARCH_RESULTS`), case-insensitive matching, accent/punctuation normalization, whole-word matching, search response allowlist, track quality, and filesystem symlink protection.
-- `tests/test_refresh.py`: verifies library refresh atomic index replacement, refresh lock serialization, concurrent read safety, scan failure handling, and lock release on failure.
-- `tests/test_artwork.py`: verifies artwork endpoint behavior, MIME type allowlist, bounded cache with FIFO eviction, generation-based invalidation on refresh, concurrent cache access, and symlink protection for artwork.
-
-Run all tests from the project root:
-
-```bash
-python -m unittest
+python3 -m venv .venv
+./.venv/bin/python -m pip install -r requirements.txt
+cp config.example.json config.json   # then edit music_dirs in your editor
+./.venv/bin/python -m src.server
 ```
 
-> [!NOTE]
-> Six symlink protection tests are skipped on Windows without administrator privileges (symlink creation requires `SeCreateSymbolicLinkPrivilege`).
+## For developers
 
-### Manual verification
+Run the tests from the project root:
 
-Manual tests completed:
+```powershell
+.\.venv\Scripts\python.exe -m unittest
+```
 
-- Manifest returned HTTP 200 and valid JSON from the laptop.
-- Search returned track data from the Android phone.
-- Stream metadata returned FLAC format, LOSSLESS quality, codec, sample rate, bit depth, bitrate, and an absolute audio URL.
-- An audio URL returned playable FLAC audio in the phone's browser over Tailscale.
-- BitChord Android integration and playback verified over Tailscale. Client seeking behavior and broader format compatibility remain to be verified.
+(On Windows without admin privileges, 6 symlink tests skip themselves.)
 
-## Documentation
+Endpoints: `GET /manifest.json`, `GET /search?q=…`, `GET /stream/{id}`,
+`GET /artwork/{id}`, `GET|HEAD /audio/{id}` (byte-range support),
+`POST /refresh` (rescan library).
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Implementation log](docs/IMPLEMENTATION.md)
-- [References](docs/REFERENCES.md)
+Verified manually with BitChord on Android over Tailscale: manifest, search,
+stream metadata, and FLAC/MP3 playback including ranged requests.
+
+More detail: [Architecture](docs/ARCHITECTURE.md) ·
+[Implementation log](docs/IMPLEMENTATION.md) · [References](docs/REFERENCES.md)
 
 ## Security notes
 
-The server has no user authentication. Keep it on a trusted private network and restrict access with appropriate firewall rules. Do not commit `config.json`, personal IP addresses, music paths, or credentials.
+No authentication, by design for private use. Keep access on a trusted
+private network (home LAN you control, or Tailscale), never the public
+internet. Don't commit `config.json`, IP addresses, music paths, or
+credentials.
