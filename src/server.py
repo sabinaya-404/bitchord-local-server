@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import threading
@@ -537,9 +538,20 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(404)
                 return
 
+            etag = '"' + hashlib.sha256(image_data).hexdigest()[:32] + '"'
+            if_none_match = self.headers.get("If-None-Match", "")
+            if if_none_match.strip() == "*" or etag in if_none_match:
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.end_headers()
+                return
+
             self.send_response(200)
             self.send_header("Content-Type", mime_type)
             self.send_header("Content-Length", str(len(image_data)))
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "public, max-age=86400")
             self.end_headers()
             self.wfile.write(image_data)
             return

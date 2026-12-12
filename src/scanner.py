@@ -12,6 +12,11 @@ _ARTWORK_CACHE = {}
 _ARTWORK_CACHE_LOCK = threading.Lock()
 _CACHE_GENERATION = 0
 _MAX_CACHE_ENTRIES = 200
+# Byte bounds adapted from rairulyle/bitchord-selfhosted-addon (MIT):
+# cap total cached bytes, and serve-but-don't-cache oversized covers.
+_MAX_CACHE_BYTES = 32 * 1024 * 1024
+_MAX_CACHE_ITEM_BYTES = 5 * 1024 * 1024
+_ARTWORK_CACHE_BYTES = 0
 
 
 def is_path_under_music_dirs(path, music_dirs):
@@ -38,9 +43,10 @@ def clear_artwork_cache():
     """Clear the artwork cache and increment the generation.
     Called after a successful library refresh to invalidate stale artwork.
     """
-    global _CACHE_GENERATION
+    global _CACHE_GENERATION, _ARTWORK_CACHE_BYTES
     with _ARTWORK_CACHE_LOCK:
         _ARTWORK_CACHE.clear()
+        _ARTWORK_CACHE_BYTES = 0
         _CACHE_GENERATION += 1
 
 
@@ -155,6 +161,7 @@ def get_artwork_for_track(track):
     """Extract embedded artwork from an audio file on demand.
     Returns (image_data: bytes, mime_type: str) or (None, None) if no artwork found.
     """
+    global _ARTWORK_CACHE_BYTES
     track_id = track.get("id")
     path = track.get("path")
     if not path or not path.exists():
@@ -185,12 +192,24 @@ def get_artwork_for_track(track):
 
         image_data = image.data
 
-        if track_id is not None:
+        if track_id is not None and len(image_data) <= _MAX_CACHE_ITEM_BYTES:
             with _ARTWORK_CACHE_LOCK:
                 if _CACHE_GENERATION == current_generation:
-                    if len(_ARTWORK_CACHE) >= _MAX_CACHE_ENTRIES:
-                        _ARTWORK_CACHE.pop(next(iter(_ARTWORK_CACHE)))
+                    existing = _ARTWORK_CACHE.pop(track_id, None)
+                    if existing is not None:
+                        _ARTWORK_CACHE_BYTES = max(
+                            0, _ARTWORK_CACHE_BYTES - len(existing[0])
+                        )
+                    while _ARTWORK_CACHE and (
+                        len(_ARTWORK_CACHE) >= _MAX_CACHE_ENTRIES
+                        or _ARTWORK_CACHE_BYTES + len(image_data) > _MAX_CACHE_BYTES
+                    ):
+                        oldest_key = next(iter(_ARTWORK_CACHE))
+                        _ARTWORK_CACHE_BYTES -= len(
+                            _ARTWORK_CACHE.pop(oldest_key)[0]
+                        )
                     _ARTWORK_CACHE[track_id] = (image_data, mime_type, _CACHE_GENERATION)
+                    _ARTWORK_CACHE_BYTES += len(image_data)
 
         return image_data, mime_type
 

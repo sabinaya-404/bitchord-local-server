@@ -277,6 +277,34 @@ class TestArtwork(unittest.TestCase):
                 finally:
                     server.SETTINGS = original_settings
 
+    def test_artwork_endpoint_sends_etag_and_cache_control(self):
+        """Successful artwork responses carry ETag and day-long cache headers."""
+        import hashlib
+        with patch('src.server.get_artwork_for_track') as mock_get_artwork:
+            mock_get_artwork.return_value = (b'fake-image-data', 'image/jpeg')
+
+            self._create_get_request("/artwork/test-track-id")
+            self._get_response_body()
+
+            self.assertEqual(self.handler._status_code, 200)
+            expected = '"' + hashlib.sha256(b'fake-image-data').hexdigest()[:32] + '"'
+            self.assertEqual(self.handler.headers_sent.get('ETag'), expected)
+            self.assertIn('max-age=86400', self.handler.headers_sent.get('Cache-Control', ''))
+
+    def test_artwork_endpoint_returns_304_when_etag_matches(self):
+        """A matching If-None-Match yields 304 with no body."""
+        import hashlib
+        etag = '"' + hashlib.sha256(b'fake-image-data').hexdigest()[:32] + '"'
+        with patch('src.server.get_artwork_for_track') as mock_get_artwork:
+            mock_get_artwork.return_value = (b'fake-image-data', 'image/jpeg')
+
+            self._create_get_request("/artwork/test-track-id")
+            self.handler.headers = {'If-None-Match': etag}
+            body = self._get_response_body()
+
+            self.assertEqual(self.handler._status_code, 304)
+            self.assertEqual(body, b'')
+
     def test_artwork_endpoint_rejects_outside_path(self):
         """Test that artwork endpoint rejects a track whose path escapes music directories."""
         import tempfile
@@ -553,6 +581,60 @@ class TestArtworkCache(unittest.TestCase):
                     self.assertEqual(cached[0], b'old-data')  # same mock data
             finally:
                 track["path"].unlink(missing_ok=True)
+
+    def test_cache_evicts_oldest_when_byte_cap_exceeded(self):
+        """Total cached bytes are bounded; oldest entries evict first."""
+        with patch('src.scanner.TinyTag.get') as mock_get, \
+                patch.object(scanner, '_MAX_CACHE_BYTES', 25):
+            mock_tag = Mock()
+            mock_image = Mock()
+            mock_image.data = b'0123456789'
+            mock_image.mime_type = 'image/jpeg'
+            mock_tag.images = Mock()
+            mock_tag.images.front_cover = mock_image
+            mock_tag.images.any = mock_image
+            mock_get.return_value = mock_tag
+
+            paths = []
+            try:
+                for i in range(3):
+                    p = Path(__file__).parent / f"bytecap{i}.mp3"
+                    p.write_bytes(b'dummy')
+                    paths.append(p)
+                    get_artwork_for_track({"id": f"bytecap-{i}", "path": p})
+            finally:
+                for p in paths:
+                    p.unlink(missing_ok=True)
+
+            with scanner._ARTWORK_CACHE_LOCK:
+                self.assertNotIn("bytecap-0", scanner._ARTWORK_CACHE)
+                self.assertIn("bytecap-1", scanner._ARTWORK_CACHE)
+                self.assertIn("bytecap-2", scanner._ARTWORK_CACHE)
+                self.assertEqual(scanner._ARTWORK_CACHE_BYTES, 20)
+
+    def test_oversized_artwork_is_served_but_not_cached(self):
+        """Items over the single-item cap bypass the cache instead of filling it."""
+        with patch('src.scanner.TinyTag.get') as mock_get, \
+                patch.object(scanner, '_MAX_CACHE_ITEM_BYTES', 5):
+            mock_tag = Mock()
+            mock_image = Mock()
+            mock_image.data = b'0123456789'
+            mock_image.mime_type = 'image/jpeg'
+            mock_tag.images = Mock()
+            mock_tag.images.front_cover = mock_image
+            mock_tag.images.any = mock_image
+            mock_get.return_value = mock_tag
+
+            p = Path(__file__).parent / "oversized.mp3"
+            p.write_bytes(b'dummy')
+            try:
+                data, mime = get_artwork_for_track({"id": "oversized", "path": p})
+            finally:
+                p.unlink(missing_ok=True)
+
+            self.assertEqual(data, b'0123456789')
+            with scanner._ARTWORK_CACHE_LOCK:
+                self.assertNotIn("oversized", scanner._ARTWORK_CACHE)
 
     def test_missing_artwork_not_cached(self):
         """Test that tracks with no artwork don't pollute cache with None."""
