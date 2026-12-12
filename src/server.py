@@ -24,6 +24,18 @@ def initialize_library():
     TRACKS_BY_ID = {t["id"]: t for t in TRACKS}
     print(f"Indexed {len(TRACKS)} tracks.")
 
+
+def _auto_refresh_loop(interval_seconds, stop_event=None):
+    """Refresh the library every interval_seconds until stopped (daemon use)."""
+    if stop_event is None:
+        stop_event = threading.Event()
+    while not stop_event.wait(interval_seconds):
+        success, message, count = refresh_tracks()
+        if success:
+            print(f"Auto-refresh: indexed {count} tracks.")
+        else:
+            logging.warning("Auto-refresh failed: %s", message)
+
 MAX_SEARCH_RESULTS = 50
 
 ALLOWED_SEARCH_FIELDS = {
@@ -558,6 +570,14 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     initialize_library()
+    refresh_interval = SETTINGS.get("refresh_interval_minutes", 0)
+    if refresh_interval > 0:
+        threading.Thread(
+            target=_auto_refresh_loop,
+            args=(refresh_interval * 60,),
+            daemon=True,
+        ).start()
+        print(f"Auto-refresh every {refresh_interval} minute(s) enabled.")
     server = ThreadingHTTPServer(
         (SETTINGS["host"], SETTINGS["port"]),
         Handler,

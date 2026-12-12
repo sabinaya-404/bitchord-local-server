@@ -32,6 +32,7 @@ class TestLoadSettings(unittest.TestCase):
         self.assertEqual(settings["host"], "127.0.0.1")
         self.assertEqual(settings["port"], 8765)
         self.assertEqual(settings["base_url"], "http://127.0.0.1:8765")
+        self.assertEqual(settings["refresh_interval_minutes"], 0)
 
     def test_valid_config_is_parsed_and_expanded(self):
         settings = self._load_with_config(
@@ -78,6 +79,17 @@ class TestLoadSettings(unittest.TestCase):
             with self.subTest(base_url=bad_value):
                 with self.assertRaises(ValueError):
                     self._load_with_config({"base_url": bad_value})
+
+    def test_refresh_interval_minutes_parsed_and_validated(self):
+        settings = self._load_with_config({"refresh_interval_minutes": 15})
+        self.assertEqual(settings["refresh_interval_minutes"], 15)
+
+        for bad_value in [-1, "15", 1.5, True, None]:
+            with self.subTest(refresh_interval_minutes=bad_value):
+                with self.assertRaises(ValueError):
+                    self._load_with_config(
+                        {"refresh_interval_minutes": bad_value}
+                    )
 
     def test_malformed_json_raises_value_error(self):
         with tempfile.TemporaryDirectory() as tmpdir:

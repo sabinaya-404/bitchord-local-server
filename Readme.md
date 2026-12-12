@@ -149,6 +149,7 @@ After this one-time setup, your routine is: turn on the PC, open BitChord, play.
 | `host` | `127.0.0.1` | Network interface the server listens on. `0.0.0.0` = reachable from your home network. |
 | `port` | `8765` | Port the server listens on. |
 | `base_url` | `http://127.0.0.1:8765` | Address advertised to BitChord. Must be an address your phone can open. |
+| `refresh_interval_minutes` | `0` (off) | If above 0, the library rescans automatically every N minutes (new files appear without restarting). Manual refresh anytime: `POST /refresh`. |
 
 Supported formats: MP3, FLAC, M4A, AAC, OGG, OPUS, WAV, WMA, AIFF, AIF.
 Files are streamed as-is (no transcoding); FLAC reports `LOSSLESS`, other

@@ -14,6 +14,7 @@ def load_settings():
     host = config.get("host", "127.0.0.1")
     port = config.get("port", 8765)
     base_url = config.get("base_url", f"http://127.0.0.1:{port}")
+    refresh_interval_minutes = config.get("refresh_interval_minutes", 0)
 
     if not isinstance(music_dirs, list) or not all(
         isinstance(path, str) and path.strip()
@@ -30,11 +31,15 @@ def load_settings():
     if not isinstance(base_url, str) or not base_url.startswith("http"):
         raise ValueError("'base_url' must be an HTTP URL")
 
+    if type(refresh_interval_minutes) is not int or refresh_interval_minutes < 0:
+        raise ValueError("'refresh_interval_minutes' must be a non-negative integer")
+
     return {
         "music_dirs": [Path(path).expanduser() for path in music_dirs],
         "host": host,
         "port": port,
         "base_url": base_url.rstrip("/"),
+        "refresh_interval_minutes": refresh_interval_minutes,
     }
 
 

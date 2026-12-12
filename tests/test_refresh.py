@@ -578,5 +578,31 @@ class TestRefresh(unittest.TestCase):
             server.scan_music = original_scan
 
 
+class TestAutoRefreshLoop(unittest.TestCase):
+    def test_loop_refreshes_then_stops_when_event_set(self):
+        stop_event = threading.Event()
+        calls = []
+
+        def fake_refresh():
+            calls.append(1)
+            stop_event.set()
+            return True, "OK", 7
+
+        with patch.object(server, "refresh_tracks", fake_refresh):
+            server._auto_refresh_loop(0.01, stop_event)
+
+        self.assertEqual(len(calls), 1)
+
+    def test_loop_survives_failed_refresh(self):
+        stop_event = threading.Event()
+
+        def failing_refresh():
+            stop_event.set()
+            return False, "Scan failed", 0
+
+        with patch.object(server, "refresh_tracks", failing_refresh):
+            server._auto_refresh_loop(0.01, stop_event)
+
+
 if __name__ == '__main__':
     unittest.main()
