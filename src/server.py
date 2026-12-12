@@ -99,6 +99,148 @@ def track_quality(track):
     return "LOSSLESS" if track.get("format") == "flac" else "HIGH"
 
 
+# Tiered forgiving search, adapted from rairulyle/bitchord-selfhosted-addon
+# (MIT License, Copyright (c) 2026 Lyle Vince Dela Cuesta): exact whole-word
+# matching first, then last-word prefix, noise-stripped retry, substring,
+# and finally typo-tolerant matching. First tier with results wins.
+_NOISE_WORDS = {
+    "live", "remaster", "remastered", "feat", "ft", "featuring",
+    "deluxe", "edition", "bonus", "track", "acoustic", "instrumental",
+    "official", "video", "audio", "version", "edit", "mix", "remix",
+    "pt", "part", "vol", "volume",
+}
+
+_TOKEN_SYNONYMS = {
+    "ft": {"feat", "featuring"},
+    "feat": {"ft", "featuring"},
+    "featuring": {"feat", "ft"},
+    "pt": {"part"},
+    "part": {"pt"},
+    "vol": {"volume"},
+    "volume": {"vol"},
+    "ost": {"soundtrack"},
+    "soundtrack": {"ost"},
+    "vs": {"versus"},
+    "versus": {"vs"},
+}
+
+
+def _track_tokens(track):
+    search = track.get("_search")
+    if search is None:
+        search = normalize(
+            f"{track.get('title', '')} {track.get('artist', '')} {track.get('album', '')}"
+        )
+    return frozenset(search.split())
+
+
+def _token_matches(token, tokens):
+    return token in tokens or bool(_TOKEN_SYNONYMS.get(token, set()) & tokens)
+
+
+def _damerau_levenshtein(a, b, max_dist):
+    """Bounded Damerau-Levenshtein distance; max_dist+1 means 'too far'."""
+    if a == b:
+        return 0
+    len_a, len_b = len(a), len(b)
+    if abs(len_a - len_b) > max_dist:
+        return max_dist + 1
+    prev_prev = None
+    prev = list(range(len_b + 1))
+    for i in range(1, len_a + 1):
+        cur = [i] + [0] * len_b
+        row_min = cur[0]
+        for j in range(1, len_b + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                cur[j] = min(cur[j], prev_prev[j - 2] + 1)
+            row_min = min(row_min, cur[j])
+        if row_min > max_dist:
+            return max_dist + 1
+        prev_prev, prev = prev, cur
+    return prev[len_b]
+
+
+def _max_typos(token):
+    # No typo allowance for short words: one edit turns most of them into
+    # other real words (love/live/lose/dove).
+    if len(token) > 8:
+        return 2
+    if len(token) >= 5:
+        return 1
+    return 0
+
+
+def _is_year(token):
+    return len(token) == 4 and token.isdigit() and "1900" <= token <= "2099"
+
+
+def search_tracks(tracks, query_words):
+    """Return tracks matching query_words, best tier first (see tiers above)."""
+    indexed = [(track, _track_tokens(track)) for track in tracks]
+
+    def exact(words, tokens):
+        return all(_token_matches(word, tokens) for word in words)
+
+    def last_word_prefix(words, tokens):
+        last = words[-1]
+        if len(last) < 2:
+            return False
+        if not all(_token_matches(word, tokens) for word in words[:-1]):
+            return False
+        return _token_matches(last, tokens) or any(
+            token.startswith(last) for token in tokens
+        )
+
+    def substring(words, tokens):
+        return all(
+            len(word) >= 3 and any(word in token for token in tokens)
+            for word in words
+        )
+
+    def fuzzy(words, tokens):
+        for word in words:
+            if _token_matches(word, tokens):
+                continue
+            max_dist = _max_typos(word)
+            if max_dist == 0:
+                return False
+            if not any(
+                abs(len(token) - len(word)) <= max_dist
+                and _damerau_levenshtein(token, word, max_dist) <= max_dist
+                for token in tokens
+            ):
+                return False
+        return True
+
+    def collect(predicate, words):
+        return [track for track, tokens in indexed if predicate(words, tokens)]
+
+    result = collect(exact, query_words)
+    if result:
+        return result
+    result = collect(last_word_prefix, query_words)
+    if result:
+        return result
+    cleaned = [
+        word for word in query_words
+        if word not in _NOISE_WORDS and not _is_year(word)
+    ]
+    if cleaned and len(cleaned) < len(query_words):
+        result = collect(exact, cleaned)
+        if result:
+            return result
+        result = collect(last_word_prefix, cleaned)
+        if result:
+            return result
+    if all(len(word) >= 3 for word in query_words):
+        result = collect(substring, query_words)
+        if result:
+            return result
+    return collect(fuzzy, query_words)
+
+
 class Handler(BaseHTTPRequestHandler):
     command = None
     # Per-request socket timeout in seconds.
@@ -168,14 +310,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"tracks": []})
                 return
 
-            tracks = []
-            for track in TRACKS:
-                search_tokens = track.get("_search")
-                if search_tokens is None:
-                    # Fallback for tracks without precomputed _search (e.g., mock tracks in tests)
-                    search_tokens = normalize(f"{track.get('title', '')} {track.get('artist', '')} {track.get('album', '')}")
-                if all(word in search_tokens.split() for word in query_words):
-                    tracks.append(track)
+            # TRACKS is replaced atomically on refresh, so iterating the
+            # current list reference always sees a complete index.
+            tracks = search_tracks(TRACKS, query_words)
 
             # Include artworkURL only when base_url is HTTPS (required by BitChord add-on contract)
             base_url_https = SETTINGS["base_url"].startswith("https://")

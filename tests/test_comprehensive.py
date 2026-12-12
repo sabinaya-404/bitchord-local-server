@@ -1144,8 +1144,8 @@ class TestSearchMatching(unittest.TestCase):
                 self.assertEqual(len(data["tracks"]), 1, f"Failed for query: {query}")
                 self.assertEqual(data["tracks"][0]["id"], "t1")
 
-    def test_search_partial_word_rejection(self):
-        """Test that partial word matches are rejected (whole-word matching)."""
+    def test_search_partial_last_word_matches_by_prefix(self):
+        """The last query word may be a prefix of a track word (forgiving search)."""
         if not TAG_AVAILABLE:
             self.skipTest("Tag not available")
 
@@ -1167,13 +1167,12 @@ class TestSearchMatching(unittest.TestCase):
         ]
         _set_tracks(tracks)
 
-        # "lo" should NOT match "love" (substring match rejected)
+        # Partial last (only) word matches by prefix.
         handler, data = self._make_handler("/search?q=lo")
-        self.assertEqual(len(data["tracks"]), 0)
+        self.assertEqual(len(data["tracks"]), 1)
 
-        # "lov" should NOT match "love"
         handler, data = self._make_handler("/search?q=lov")
-        self.assertEqual(len(data["tracks"]), 0)
+        self.assertEqual(len(data["tracks"]), 1)
 
         # "love" SHOULD match
         handler, data = self._make_handler("/search?q=love")
@@ -1181,6 +1180,100 @@ class TestSearchMatching(unittest.TestCase):
 
         # "song" SHOULD match
         handler, data = self._make_handler("/search?q=song")
+        self.assertEqual(len(data["tracks"]), 1)
+
+        # Prefix applies to the last word of a multi-word query too.
+        handler, data = self._make_handler("/search?q=love+so")
+        self.assertEqual(len(data["tracks"]), 1)
+
+    def test_search_exact_tier_beats_typo_tier(self):
+        """When an exact match exists, typo-only matches are not included."""
+        if not TAG_AVAILABLE:
+            self.skipTest("Tag not available")
+
+        tracks = [
+            {
+                "id": "exact", "title": "Love", "artist": "Artist", "album": "Album",
+                "format": "flac", "codec": "flac", "container": "flac",
+                "sampleRate": 44100, "bitDepth": 16, "bitrate": 1000,
+                "path": Path("/music/love.flac"),
+                "_search": normalize("Love Artist Album"),
+            },
+            {
+                "id": "typo", "title": "Loave", "artist": "Artist", "album": "Album",
+                "format": "flac", "codec": "flac", "container": "flac",
+                "sampleRate": 44100, "bitDepth": 16, "bitrate": 1000,
+                "path": Path("/music/loave.flac"),
+                "_search": normalize("Loave Artist Album"),
+            },
+        ]
+        _set_tracks(tracks)
+
+        handler, data = self._make_handler("/search?q=love")
+        self.assertEqual([t["id"] for t in data["tracks"]], ["exact"])
+
+    def test_search_forgives_typo_in_longer_word(self):
+        """A one-edit typo in a longer word still finds the track."""
+        if not TAG_AVAILABLE:
+            self.skipTest("Tag not available")
+
+        tracks = [
+            {
+                "id": "t1", "title": "Song", "artist": "Nirvana", "album": "Album",
+                "format": "flac", "codec": "flac", "container": "flac",
+                "sampleRate": 44100, "bitDepth": 16, "bitrate": 1000,
+                "path": Path("/music/song.flac"),
+                "_search": normalize("Song Nirvana Album"),
+            },
+        ]
+        _set_tracks(tracks)
+
+        handler, data = self._make_handler("/search?q=nirvanna")
+        self.assertEqual(len(data["tracks"]), 1)
+
+        # Short words get no typo allowance: "love" must not match "live".
+        tracks[0]["title"] = "Live Song"
+        tracks[0]["_search"] = normalize("Live Song Nirvana Album")
+        _set_tracks(tracks)
+        handler, data = self._make_handler("/search?q=love")
+        self.assertEqual(len(data["tracks"]), 0)
+
+    def test_search_abbreviation_synonyms(self):
+        """ft matches feat (and similar abbreviation pairs)."""
+        if not TAG_AVAILABLE:
+            self.skipTest("Tag not available")
+
+        tracks = [
+            {
+                "id": "t1", "title": "Song feat Guest", "artist": "Artist", "album": "Album",
+                "format": "flac", "codec": "flac", "container": "flac",
+                "sampleRate": 44100, "bitDepth": 16, "bitrate": 1000,
+                "path": Path("/music/song.flac"),
+                "_search": normalize("Song feat Guest Artist Album"),
+            },
+        ]
+        _set_tracks(tracks)
+
+        handler, data = self._make_handler("/search?q=song+ft+guest")
+        self.assertEqual(len(data["tracks"]), 1)
+
+    def test_search_strips_noise_words(self):
+        """Packaging words like official/video are ignored as a fallback tier."""
+        if not TAG_AVAILABLE:
+            self.skipTest("Tag not available")
+
+        tracks = [
+            {
+                "id": "t1", "title": "Love", "artist": "Artist", "album": "Album",
+                "format": "flac", "codec": "flac", "container": "flac",
+                "sampleRate": 44100, "bitDepth": 16, "bitrate": 1000,
+                "path": Path("/music/love.flac"),
+                "_search": normalize("Love Artist Album"),
+            },
+        ]
+        _set_tracks(tracks)
+
+        handler, data = self._make_handler("/search?q=love+official+video")
         self.assertEqual(len(data["tracks"]), 1)
 
     def test_search_empty_query_returns_empty(self):
