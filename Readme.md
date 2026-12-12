@@ -70,6 +70,8 @@ your local config and is already git-ignored.
 
 ### 5. Run the server
 
+Double-click **`start.bat`** in the project folder (or run this in the terminal):
+
 ```powershell
 .\.venv\Scripts\python.exe -m src.server
 ```
@@ -109,6 +111,22 @@ open that address. Pick one option:
   This is how the developer uses it.
 
 Then search in BitChord as usual — your tracks show up alongside other sources.
+
+### Make it hands-free (optional)
+
+So you don't have to think about any of this each time:
+
+- **Tailscale stays signed in.** On the PC it runs as a Windows service and
+  connects at boot by itself. On Android, leave the Tailscale toggle on
+  (enable "connect on start"/always-on if your version offers it) — you only
+  sign in once, and the addon URL in BitChord never changes.
+- **Server starts with Windows (Windows):** press `Win+R`, type
+  `shell:startup`, press Enter. In the folder that opens, create a shortcut
+  to this project's `start.bat` (right-click the file → *Show more options* →
+  *Create shortcut*, then copy the shortcut into the Startup folder). The
+  server window will appear at every login; just leave it open.
+
+After this one-time setup, your routine is: turn on the PC, open BitChord, play.
 
 ## Troubleshooting
 
