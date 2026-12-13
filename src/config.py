@@ -73,7 +73,3 @@ def load_settings():
         "base_url": base_url.rstrip("/"),
         "refresh_interval_minutes": refresh_interval_minutes,
     }
-
-
-def load_config():
-    return load_settings()["music_dirs"]

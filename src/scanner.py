@@ -79,11 +79,6 @@ AUDIO_EXTENSIONS = {
 }
 
 
-def get_tag(tags, name, fallback):
-    values = tags.get(name, []) if tags else []
-    return str(values[0].strip() if values else fallback)
-
-
 def scan_music(music_dirs):
     tracks = []
     seen_track_ids = set()

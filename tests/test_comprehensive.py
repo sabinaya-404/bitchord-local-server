@@ -18,13 +18,12 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 try:
-    from src.scanner import scan_music, get_tag, normalize
+    from src.scanner import scan_music, normalize
     import src.server as server
     TAG_AVAILABLE = True
 except ImportError:
     TAG_AVAILABLE = False
     scan_music = None
-    get_tag = None
     normalize = None
     server = None
 
@@ -248,7 +247,6 @@ class TestImportAndBasicStructure(unittest.TestCase):
         if TAG_AVAILABLE:
             import src.scanner as scanner
             self.assertTrue(hasattr(scanner, 'scan_music'))
-            self.assertTrue(hasattr(scanner, 'get_tag'))
         else:
             self.skipTest("Tag not available")
 
@@ -264,26 +262,7 @@ class TestImportAndBasicStructure(unittest.TestCase):
         else:
             self.skipTest("Tag not available")
 
-    def test_get_tag_function_exists(self):
-        """Test that get_tag function exists and works."""
-        if TAG_AVAILABLE:
-            # get_tag is already imported from src.scanner
-            # Test basic functionality
-            tags = {"title": ["Test Song"]}
-            result = get_tag(tags, "title", "Fallback")
-            self.assertEqual(result, "Test Song")
 
-            # Test fallback
-            tags = {}
-            result = get_tag(tags, "title", "Fallback")
-            self.assertEqual(result, "Fallback")
-
-            # Test empty list
-            tags = {"title": []}
-            result = get_tag(tags, "title", "Fallback")
-            self.assertEqual(result, "Fallback")
-        else:
-            self.skipTest("Tag not available")
 
 
 class TestSymlinkProtection(unittest.TestCase):
