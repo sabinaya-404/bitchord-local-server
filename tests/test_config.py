@@ -75,7 +75,11 @@ class TestLoadSettings(unittest.TestCase):
                     self._load_with_config({"port": bad_value})
 
     def test_base_url_must_be_an_http_url(self):
-        for bad_value in ["ftp://example.invalid", "127.0.0.1:8765", 123, None]:
+        for bad_value in [
+            "ftp://example.invalid", "127.0.0.1:8765", 123, None,
+            "http-invalid", "https://", "http://", "http://:8765",
+            "http://example.com:99999",
+        ]:
             with self.subTest(base_url=bad_value):
                 with self.assertRaises(ValueError):
                     self._load_with_config({"base_url": bad_value})

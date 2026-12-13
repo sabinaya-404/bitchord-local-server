@@ -299,6 +299,45 @@ class TestRangeHandling(unittest.TestCase):
         self.assertEqual(self.handler._status_code, 206)
         self.assertEqual(len(response_body), 100)
 
+    def test_audio_file_closed_when_header_write_fails_unexpectedly(self):
+        """An unexpected error while sending audio headers still closes the file."""
+        class TrackingFile:
+            def __init__(self, fh):
+                self.fh = fh
+                self.closed = False
+
+            def seek(self, offset):
+                return self.fh.seek(offset)
+
+            def read(self, size=-1):
+                return self.fh.read(size)
+
+            def close(self):
+                self.closed = True
+                return self.fh.close()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.close()
+                return False
+
+        class FailingWfile(BytesIO):
+            def write(self, data):
+                raise RuntimeError("unexpected write failure")
+
+        tracking = TrackingFile(Path(self.test_file_path).open("rb"))
+        self.handler.path = f"/audio/{self.mock_track['id']}"
+        self.handler.headers = {}
+        self.handler.wfile = FailingWfile()
+
+        with patch.object(Path, "open", return_value=tracking):
+            with self.assertRaises(RuntimeError):
+                self.handler.do_GET()
+
+        self.assertTrue(tracking.closed)
+
     def test_stalled_client_timeout_during_audio_write_does_not_raise(self):
         """A socket timeout while sending audio is treated as a disconnect."""
         class FailingWfile(BytesIO):

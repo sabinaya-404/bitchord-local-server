@@ -242,7 +242,7 @@ class TestRefresh(unittest.TestCase):
 
                 try:
                     h.do_POST()
-                    if h._status_code not in (200, 500):
+                    if h._status_code not in (200, 202, 500):
                         errors.append(f"Refresh got status {h._status_code}")
                 except Exception as e:
                     errors.append(f"Refresh error: {e}")
@@ -264,8 +264,8 @@ class TestRefresh(unittest.TestCase):
         # No errors should occur
         self.assertEqual(errors, [], f"Concurrent access errors: {errors}")
 
-    def test_concurrent_refreshes_serialized_scan(self):
-        """Multiple concurrent refreshes never execute scan_music simultaneously."""
+    def test_concurrent_refreshes_one_runs_others_busy(self):
+        """Concurrent refreshes: one scan runs, the rest get 202 instead of queueing."""
         original_scan = server.scan_music
         scan_counter = {"current": 0, "max": 0}
         scan_counter_lock = threading.Lock()
@@ -320,73 +320,74 @@ class TestRefresh(unittest.TestCase):
             for t in threads:
                 t.join(timeout=5)
 
-            # All refreshes should succeed
-            self.assertTrue(all(s == 200 for s in results), f"Refresh statuses: {results}")
+            # Exactly one refresh runs; the concurrent ones are told busy.
+            self.assertEqual(sorted(results), [200, 202, 202], f"Refresh statuses: {results}")
             # Maximum concurrent scans should be 1 (serialized)
             self.assertEqual(scan_counter["max"], 1, "scan_music ran concurrently")
         finally:
             server.scan_music = original_scan
 
-    def test_second_refresh_waits_for_first(self):
-        """A second refresh waits until the first scan finishes."""
+    def test_second_refresh_returns_busy_immediately(self):
+        """A second refresh during a scan gets 202 busy instead of queueing."""
         original_scan = server.scan_music
-        first_scan_done = threading.Event()
+        scan_started = threading.Event()
+        release_scan = threading.Event()
         second_scan_started = threading.Event()
+        scan_count = {"value": 0}
 
         def slow_scan(*args, **kwargs):
-            if not first_scan_done.is_set():
-                first_scan_done.set()
-                # Hold first scan briefly
-                time.sleep(0.1)
+            scan_count["value"] += 1
+            if scan_count["value"] == 1:
+                scan_started.set()
+                release_scan.wait(timeout=5)
             else:
                 second_scan_started.set()
             return original_scan(*args, **kwargs)
 
+        def make_handler():
+            h = server.Handler(
+                request=MockHTTPRequest(),
+                client_address=('127.0.0.1', 8080),
+                server=Mock()
+            )
+            h.requestline = 'POST /refresh HTTP/1.0'
+            h.raw_requestline = b'POST /refresh HTTP/1.0'
+            h.request_version = 'HTTP/1.0'
+            h.path = '/refresh'
+            h.headers = {'Content-Length': '0'}
+            h._status_code = 200
+            h.headers_sent = {}
+            h.wfile = BytesIO()
+            h.command = 'POST'
+            return h
+
         server.scan_music = slow_scan
         try:
-            results = []
+            first_results = []
 
-            def do_refresh():
-                h = server.Handler(
-                    request=MockHTTPRequest(),
-                    client_address=('127.0.0.1', 8080),
-                    server=Mock()
-                )
-                h.requestline = 'POST /refresh HTTP/1.0'
-                h.raw_requestline = b'POST /refresh HTTP/1.0'
-                h.request_version = 'HTTP/1.0'
-                h.path = '/refresh'
-                h.headers = {'Content-Length': '0'}
-                h._status_code = 200
-                h.headers_sent = {}
-                h.wfile = BytesIO()
-                h.command = 'POST'
+            def do_first_refresh():
+                h = make_handler()
                 h.do_POST()
-                results.append(h._status_code)
+                first_results.append(h._status_code)
 
-            # Start first refresh
-            t1 = threading.Thread(target=do_refresh)
+            t1 = threading.Thread(target=do_first_refresh)
             t1.start()
+            self.assertTrue(scan_started.wait(timeout=2), "First scan never started")
 
-            # First scan should start
-            first_scan_done.wait(timeout=2)
+            # Second refresh must return busy right away, without scanning.
+            second = make_handler()
+            second.do_POST()
+            self.assertEqual(second._status_code, 202)
+            body = second.wfile.getvalue().split(b"\r\n\r\n", 1)[1]
+            self.assertEqual(json.loads(body.decode("utf-8"))["status"], "busy")
+            self.assertFalse(second_scan_started.is_set())
 
-            # Start second refresh while first is still scanning
-            t2 = threading.Thread(target=do_refresh)
-            t2.start()
-
-            # Second scan should not start until first completes
-            # Give it a moment to potentially start (it shouldn't)
-            time.sleep(0.05)
-            self.assertFalse(second_scan_started.is_set(), "Second scan started before first finished")
-
-
+            release_scan.set()
             t1.join(timeout=5)
-            t2.join(timeout=5)
-
-            second_scan_started.wait(timeout=2)
-            self.assertTrue(all(s == 200 for s in results), f"Refresh statuses: {results}")
+            self.assertEqual(first_results, [200])
+            self.assertFalse(second_scan_started.is_set())
         finally:
+            release_scan.set()
             server.scan_music = original_scan
 
     def test_refresh_lock_released_on_scan_failure(self):
@@ -586,7 +587,7 @@ class TestAutoRefreshLoop(unittest.TestCase):
         def fake_refresh():
             calls.append(1)
             stop_event.set()
-            return True, "OK", 7
+            return "ok", "OK", 7
 
         with patch.object(server, "refresh_tracks", fake_refresh):
             server._auto_refresh_loop(0.01, stop_event)
@@ -598,7 +599,7 @@ class TestAutoRefreshLoop(unittest.TestCase):
 
         def failing_refresh():
             stop_event.set()
-            return False, "Scan failed", 0
+            return "error", "Scan failed", 0
 
         with patch.object(server, "refresh_tracks", failing_refresh):
             server._auto_refresh_loop(0.01, stop_event)

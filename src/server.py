@@ -31,9 +31,11 @@ def _auto_refresh_loop(interval_seconds, stop_event=None):
     if stop_event is None:
         stop_event = threading.Event()
     while not stop_event.wait(interval_seconds):
-        success, message, count = refresh_tracks()
-        if success:
+        state, message, count = refresh_tracks()
+        if state == "ok":
             print(f"Auto-refresh: indexed {count} tracks.")
+        elif state == "busy":
+            logging.info("Auto-refresh skipped: %s", message)
         else:
             logging.warning("Auto-refresh failed: %s", message)
 
@@ -66,15 +68,18 @@ def get_track_by_id(track_id):
 
 def refresh_tracks():
     """Scan music directories and atomically replace the track index.
-    Returns (success: bool, message: str, new_count: int).
+    Returns (state, message, new_count) where state is "ok", "busy"
+    (another refresh is already running; no scan was started), or "error".
     """
     global TRACKS, TRACKS_BY_ID
-    with _REFRESH_LOCK:
+    if not _REFRESH_LOCK.acquire(blocking=False):
+        return "busy", "Refresh already in progress", 0
+    try:
         try:
             new_tracks = scan_music(SETTINGS["music_dirs"])
         except Exception as e:
             logging.warning("Library refresh scan failed: %s", e)
-            return False, "Scan failed", 0
+            return "error", "Scan failed", 0
 
         new_tracks_by_id = {t["id"]: t for t in new_tracks}
 
@@ -82,7 +87,9 @@ def refresh_tracks():
             TRACKS = new_tracks
             TRACKS_BY_ID = new_tracks_by_id
         clear_artwork_cache()
-    return True, "OK", len(new_tracks)
+        return "ok", "OK", len(new_tracks)
+    finally:
+        _REFRESH_LOCK.release()
 
 
 def get_content_type(path):
@@ -261,6 +268,12 @@ class Handler(BaseHTTPRequestHandler):
     # legitimate long-running transfers (large FLAC files over slow networks).
     timeout = 30
 
+    def _write_body(self, body):
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
+            pass
+
     def send_json(self, data, status=200):
         body = json.dumps(data).encode("utf-8")
 
@@ -268,7 +281,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        self._write_body(body)
 
     def log_message(self, format, *args):
         ua = self.headers.get("User-Agent", "-")
@@ -299,7 +312,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(error_body)))
         self.end_headers()
         if self.wfile and not getattr(self, "_head_only", False):
-            self.wfile.write(error_body)
+            self._write_body(error_body)
 
     def do_GET(self):
         request = urlsplit(self.path)
@@ -470,49 +483,48 @@ class Handler(BaseHTTPRequestHandler):
                 length = end - start + 1
 
 
-                audio_file = path.open("rb")
-                audio_file.seek(start)
+                try:
+                    audio_file = path.open("rb")
+                    audio_file.seek(start)
+                except OSError:
+                    self.send_error(404)
+                    return
 
+                with audio_file:
+                    try:
+                        self.send_response(status)
+                        self.send_header("Content-Type", get_content_type(path))
+                        self.send_header("Content-Length", str(length))
+                        self.send_header("Accept-Ranges", "bytes")
+
+                        if status == 206:
+                            self.send_header(
+                                "Content-Range",
+                                f"bytes {start}-{end}/{file_size}",
+                            )
+
+                        self.end_headers()
+
+                        CHUNK_SIZE = 64 * 1024
+                        remaining = length
+
+                        try:
+                            while remaining > 0 and not getattr(self, "_head_only", False):
+                                chunk = audio_file.read(min(CHUNK_SIZE, remaining))
+                                if not chunk:
+                                    break
+                                self.wfile.write(chunk)
+                                remaining -= len(chunk)
+                        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
+                            # Client disconnected or stalled - suppress traceback
+                            pass
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
+                        # Client disconnected or stalled before/during headers
+                        return
+                return
             except OSError:
                 self.send_error(404)
                 return
-
-            try:
-                self.send_response(status)
-                self.send_header("Content-Type", get_content_type(path))
-                self.send_header("Content-Length", str(length))
-                self.send_header("Accept-Ranges", "bytes")
-
-                if status == 206:
-                    self.send_header(
-                        "Content-Range",
-                        f"bytes {start}-{end}/{file_size}",
-                    )
-
-                self.end_headers()
-
-
-                CHUNK_SIZE = 64 * 1024
-                remaining = length
-
-                try:
-                    while remaining > 0 and not getattr(self, "_head_only", False):
-                        chunk = audio_file.read(min(CHUNK_SIZE, remaining))
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        remaining -= len(chunk)
-                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
-                    # Client disconnected or stalled - suppress traceback
-                    pass
-                finally:
-                    audio_file.close()
-
-            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
-                # Client disconnected or stalled before/during headers
-                audio_file.close()
-                return
-            return
 
         _ARTWORK_MIME_TYPES = {"image/jpeg", "image/png", "image/gif", "image/bmp"}
 
@@ -553,7 +565,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("ETag", etag)
             self.send_header("Cache-Control", "public, max-age=86400")
             self.end_headers()
-            self.wfile.write(image_data)
+            self._write_body(image_data)
             return
 
         self.send_error(404)
@@ -570,9 +582,11 @@ class Handler(BaseHTTPRequestHandler):
         route = request.path
 
         if route == "/refresh":
-            success, message, count = refresh_tracks()
-            if success:
+            state, message, count = refresh_tracks()
+            if state == "ok":
                 self.send_json({"status": "ok", "message": message, "tracks": count})
+            elif state == "busy":
+                self.send_json({"status": "busy", "message": message}, status=202)
             else:
                 self.send_json({"status": "error", "message": message}, status=500)
             return

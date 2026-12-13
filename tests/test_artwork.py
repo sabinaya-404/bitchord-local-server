@@ -305,6 +305,28 @@ class TestArtwork(unittest.TestCase):
             self.assertEqual(self.handler._status_code, 304)
             self.assertEqual(body, b'')
 
+    def test_artwork_endpoint_client_disconnect_does_not_raise(self):
+        """A disconnect while writing the artwork body is handled quietly."""
+        class DisconnectOnBodyWrite(BytesIO):
+            def __init__(self):
+                super().__init__()
+                self.writes = 0
+
+            def write(self, data):
+                self.writes += 1
+                if self.writes >= 2:
+                    raise ConnectionResetError("client disconnected")
+                return super().write(data)
+
+        with patch('src.server.get_artwork_for_track') as mock_get_artwork:
+            mock_get_artwork.return_value = (b'fake-image-data', 'image/jpeg')
+
+            self._create_get_request("/artwork/test-track-id")
+            self.handler.wfile = DisconnectOnBodyWrite()
+            self.handler.do_GET()
+
+            self.assertEqual(self.handler._status_code, 200)
+
     def test_artwork_endpoint_rejects_outside_path(self):
         """Test that artwork endpoint rejects a track whose path escapes music directories."""
         import tempfile

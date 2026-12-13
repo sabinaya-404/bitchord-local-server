@@ -52,6 +52,26 @@ class TestSecurityHeaders(unittest.TestCase):
         msg = email.message_from_bytes(headers_part, policy=policy.default)
         return status_line, msg, body
 
+    def test_send_json_client_disconnect_does_not_raise(self):
+        """A disconnect while writing a JSON body is handled quietly."""
+        class DisconnectOnBodyWrite(BytesIO):
+            def __init__(self):
+                super().__init__()
+                self.writes = 0
+
+            def write(self, data):
+                self.writes += 1
+                if self.writes >= 2:
+                    raise BrokenPipeError("client disconnected")
+                return super().write(data)
+
+        handler = self._create_handler("/manifest.json")
+        handler.wfile = DisconnectOnBodyWrite()
+
+        handler.do_GET()
+
+        self.assertEqual(handler._status_code, 200)
+
     def test_successful_manifest_response_suppresses_server_header(self):
         handler = self._create_handler("/manifest.json")
         handler.do_GET()
