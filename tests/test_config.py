@@ -100,8 +100,38 @@ class TestLoadSettings(unittest.TestCase):
             config_path = Path(tmpdir) / "config.json"
             config_path.write_text("{not json", encoding="utf-8")
             with patch.object(config, "CONFIG_PATH", config_path):
-                with self.assertRaises(ValueError):
+                with self.assertRaises(ValueError) as cm:
                     config.load_settings()
+            message = str(cm.exception)
+            self.assertIn("config.json", message)
+            self.assertIn("JSON", message)
+            self.assertIn("forward slashes", message)
+
+    def test_windows_backslash_path_in_json_gives_friendly_error(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = Path(tmpdir) / "config.json"
+            config_path.write_text(r'{"music_dirs": ["D:\Music"]}', encoding="utf-8")
+            with patch.object(config, "CONFIG_PATH", config_path):
+                with self.assertRaises(ValueError) as cm:
+                    config.load_settings()
+            self.assertIn("forward slashes", str(cm.exception))
+            self.assertIn("C:/Music", str(cm.exception))
+
+    def test_non_object_json_gives_friendly_error(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = Path(tmpdir) / "config.json"
+            config_path.write_text('["not", "an", "object"]', encoding="utf-8")
+            with patch.object(config, "CONFIG_PATH", config_path):
+                with self.assertRaises(ValueError) as cm:
+                    config.load_settings()
+            self.assertIn("JSON object", str(cm.exception))
+
+    def test_unreadable_config_path_gives_friendly_error(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with patch.object(config, "CONFIG_PATH", Path(tmpdir)):
+                with self.assertRaises(ValueError) as cm:
+                    config.load_settings()
+            self.assertIn("Could not read", str(cm.exception))
 
 
 if __name__ == "__main__":

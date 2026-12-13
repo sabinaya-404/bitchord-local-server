@@ -1,6 +1,8 @@
+import errno
 import hashlib
 import json
 import logging
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
@@ -10,7 +12,10 @@ from src.config import load_settings
 from src.scanner import scan_music, get_artwork_for_track, normalize, is_path_under_music_dirs, clear_artwork_cache
 
 MANIFEST_PATH = Path(__file__).with_name("manifest.json")
-SETTINGS = load_settings()
+try:
+    SETTINGS = load_settings()
+except ValueError as e:
+    raise SystemExit(f"Could not start server: {e}") from e
 TRACKS = []
 TRACKS_BY_ID = {}
 
@@ -594,8 +599,43 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
 
-if __name__ == "__main__":
-    initialize_library()
+def create_server():
+    host = SETTINGS["host"]
+    port = SETTINGS["port"]
+    try:
+        return ThreadingHTTPServer((host, port), Handler)
+    except OSError as e:
+        if e.errno == errno.EADDRINUSE:
+            hint = (
+                f"Port {port} is already in use. Stop the other program using it, "
+                'or change "port" in config.json.'
+            )
+        elif isinstance(e, socket.gaierror):
+            hint = (
+                f'"{host}" is not a valid address. Check the "host" setting '
+                'in config.json (for example "127.0.0.1").'
+            )
+        elif e.errno == errno.EACCES:
+            hint = (
+                f"Port {port} could not be bound. It is already in use "
+                "by another program, or permission was denied (try a port above 1024)."
+            )
+        else:
+            hint = 'Check the "host" and "port" settings in config.json.'
+        raise SystemExit(
+            f"Could not start server on {host}:{port}: {e}. {hint}"
+        ) from e
+
+
+def main():
+    try:
+        initialize_library()
+    except OSError as e:
+        raise SystemExit(
+            f"Could not read your music folders: {e}. "
+            'Check the "music_dirs" paths in config.json, '
+            "and that the folders or drives exist."
+        ) from e
     refresh_interval = SETTINGS.get("refresh_interval_minutes", 0)
     if refresh_interval > 0:
         threading.Thread(
@@ -604,10 +644,7 @@ if __name__ == "__main__":
             daemon=True,
         ).start()
         print(f"Auto-refresh every {refresh_interval} minute(s) enabled.")
-    server = ThreadingHTTPServer(
-        (SETTINGS["host"], SETTINGS["port"]),
-        Handler,
-    )
+    server = create_server()
     print(f"Local Music server: {SETTINGS['base_url']}")
 
     try:
@@ -616,3 +653,7 @@ if __name__ == "__main__":
         print("\nServer stopped.")
     finally:
         server.server_close()
+
+
+if __name__ == "__main__":
+    main()

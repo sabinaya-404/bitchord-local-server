@@ -7,7 +7,27 @@ CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
 
 def load_settings():
     if CONFIG_PATH.exists():
-        config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        try:
+            raw_config = CONFIG_PATH.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            raise ValueError(
+                f"Could not read {CONFIG_PATH}: {e}. "
+                "Check that the file exists and is not locked by another program."
+            ) from e
+        try:
+            config = json.loads(raw_config)
+        except json.JSONDecodeError as e:
+            raise ValueError(
+                f"Could not read {CONFIG_PATH}: invalid JSON ({e}). "
+                "Check that the JSON syntax is valid. "
+                "For Windows paths, use forward slashes, such as C:/Music, "
+                "or escape backslashes as C:\\Music."
+            ) from e
+        if not isinstance(config, dict):
+            raise ValueError(
+                f"Could not read {CONFIG_PATH}: expected a JSON object "
+                "like the example in config.example.json."
+            )
     else:
         config = {}
 
